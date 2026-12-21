@@ -35,5 +35,7 @@ y probadas en Chromium, más lo complicado que se pueda hacer. Lo imposible qued
   `-webkit-box-reflect`: pasadas de GPU por cuadro al arrastrar 8 → 3 (equilibrado) y 12,8 → 3 (cinematográfico).
 - Fotos de muestra (1080×1920): la cara de la tarjeta usa una copia recortada del tamaño en que se ve (720 px en el
   Redmi); el fondo sigue con la foto entera y se decodifica antes de llegar al centro. Carátulas preparadas ±6 (antes ±4).
-- Verificado: 11 suites OK; gpu.test.js 21/21 (las 2 pruebas nuevas fallan si se rompe el recorte o la precarga).
+- Bucle del carrusel: al cambiar la tarjeta del centro quedaban 2-3 carTick por cuadro y las partículas se dibujaban
+  hasta 3 veces por cuadro en cinematográfico. Ahora 1 por cuadro (prueba en gpu.test.js que falla con el código anterior).
+- Verificado: 11 suites OK; gpu.test.js 22/22 (las 3 pruebas nuevas fallan si se rompe el recorte, la precarga o el bucle).
 - Sin verificar: fluidez real en el Redmi Note 14 4G (aquí Chromium dibuja sin GPU).

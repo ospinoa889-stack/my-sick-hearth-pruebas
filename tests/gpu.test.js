@@ -6,6 +6,7 @@
 //  - cinematográfico: sin -webkit-box-reflect; el reflejo es una tira (.rfw) que se oscurece con su tarjeta
 //  - fotos de muestra: la cara usa una copia del tamaño de la tarjeta (se ve igual que la foto entera); el fondo usa la foto entera y
 //    se decodifica antes de llegar al centro; carátulas puestas de −6 a +6, también en las tarjetas ocultas
+//  - un solo carTick por cuadro (y las partículas se dibujan una vez por cuadro) al arrastrar y al frenar
 // Uso: node tests/gpu.test.js   (desde la raíz del proyecto). Sale con 1 si algo falla.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -122,6 +123,15 @@ const fakeLib = (p, n) => p.evaluate(async n => {
     const j0 = await p.evaluate(() => { const j = ALB.findIndex(a => a.real && !a.pl) + 8; setI(j, true); return j }); await sleep(1500);
     const lz = await p.evaluate(j => { const r = []; for (let x = j - 6; x <= j + 6; x++) { const a = ALB[x], s = rail.children[x]; if (!a || !a.real || !libCk(a)) continue; r.push([x - j, !!s.querySelector('.face.cv'), s.classList.contains('vw')]) } return r }, j0);
     ok(`carátulas puestas de −6 a +6 (${lz.filter(x => x[1]).length}/${lz.length}), también en las ocultas (${lz.filter(x => !x[2] && x[1]).length} de ${lz.filter(x => !x[2]).length})`, lz.length >= 10 && lz.every(x => x[1]) && lz.some(x => !x[2]));
+    // un solo carTick por cuadro (antes, al cambiar la del centro, la paleta nueva pedía otro cuadro y quedaban 2-3 por cuadro,
+    // con las partículas dibujadas dos veces)
+    await p.evaluate(() => { const t0 = carTick, F = window.__F = new Map(); carTick = function (now) { const e = F.get(now) || F.set(now, { t: 0, pt: 0 }).get(now); e.t++; t0(now) };
+      const c0 = CanvasRenderingContext2D.prototype.clearRect; CanvasRenderingContext2D.prototype.clearRect = function (...a) { if (this.canvas === PT.cv) { const e = F.get(document.timeline.currentTime); if (e) e.pt++ } return c0.apply(this, a) } });
+    { const T = Date.now() / 1000, cy = await p.evaluate(() => CAR.cy), touch = (type, x, ts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: cy }], timestamp: ts });
+      await touch('touchStart', 330, T); for (let i = 1; i <= 30; i++) { await sleep(16); await touch('touchMove', 330 - i * 7, T + i * .016) } await touch('touchEnd', 0, T + .5); await sleep(1500);
+      const T2 = Date.now() / 1000; await touch('touchStart', 330, T2); for (let i = 1; i <= 5; i++) { await sleep(10); await touch('touchMove', 330 - i * 40, T2 + i * .01) } await touch('touchEnd', 0, T2 + .06); await sleep(2200); }
+    const tk = await p.evaluate(() => { const F = [...__F.values()]; return { n: F.length, max: Math.max(...F.map(x => x.t)), dup: F.filter(x => x.t > 1).length, pt: Math.max(...F.map(x => x.pt)) } });
+    ok(`un solo carTick por cuadro al arrastrar y al frenar (${tk.n} cuadros, máx ${tk.max}, con repetidos ${tk.dup}; partículas máx ${tk.pt} por cuadro)`, tk.n > 60 && tk.max === 1 && tk.pt <= 1);
     ok(`sin errores de JS ${errs.slice(0, 3).join(' | ')}`, !errs.length);
     await ctx.close();
   }

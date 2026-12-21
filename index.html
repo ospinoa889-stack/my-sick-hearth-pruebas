@@ -952,6 +952,8 @@ function carTick(now){CAR.raf=0;const dt=CAR.last?Math.min(.064,(now-CAR.last)/1
   const sp=Math.abs(CAR.vel),tw=sp<1.2?1:sp>4?0:1-(sp-1.2)/2.8,tf=Math.abs(tw-CAR.tf)<.01?tw:CAR.tf+(tw-CAR.tf)*Math.min(1,dt*14);if(tf!==CAR.tf){CAR.tf=tf;CAR.dirty=true}   /* con velocidad los títulos se apagan, suave (no titilan los que pasan al frenar) */
   curSync();if(CAR.dirty||CAR.pos!==CAR.lp)carApply();else bgTick();
   const pt=ptDraw(now);
+  if(CAR.raf)return;   /* algo de este cuadro (la paleta nueva de las partículas al cambiar la del centro) ya pidió el siguiente: uno solo.
+     Sin esto quedaban dos o tres carTick por cuadro y las partículas se dibujaban dos veces (el segundo con dt 0) */
   if(CAR.anim||CAR.drag||PT.t0||CAR.dirty)CAR.raf=requestAnimationFrame(carTick);else if(pt)CAR.to=setTimeout(carKick,30);else CAR.last=0}   /* quieto: solo las partículas, a ~30 cuadros por segundo */
 /* medidas: se calculan una vez por tamaño de pantalla (la tarjeta por px del arrastre sale de aquí) */
 function carSize(){const w=deck.clientWidth||innerWidth,h=deck.clientHeight||innerHeight,cw=Math.round(Math.min(w*.66,h*.34,330)),cy=Math.round(Math.max(h*.43,82+cw/2));
