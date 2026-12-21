@@ -300,6 +300,21 @@
   .oz-curve i.neg { bottom: auto; top: 50%; background: rgba(255,255,255,.45); }
   .oz-curve em { position: absolute; top: 6px; font-style: normal; font-size: 10.5px; color: rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
   .oz-curve small { font-size: 10px; color: rgba(255,255,255,.42); }
+  /* v2: velocidad, balance y ecualizador gráfico */
+  .vbig { padding: 4px 10px 0; font-size: 40px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .vbig.sm { font-size: 26px; }
+  .vbig small { margin-left: 10px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: rgba(255,255,255,.5); }
+  .e10 { position: relative; margin: 4px 8px 0; height: 200px; border-radius: 18px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); overflow: hidden; }
+  .e10 canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: ns-resize; }
+  .e10b { display: flex; align-items: center; gap: 8px; padding: 10px 8px 0; }
+  .e10b span { flex: 1; text-align: center; font-size: 13px; color: rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
+  .e10b .eqp { min-width: 44px; padding: 0 12px; }
+  .e10c { display: inline-flex; }
+  .e10c .eqp:first-child { border-radius: 99px 0 0 99px; }
+  .e10c .eqp.x { min-width: 40px; padding: 0 10px; border-radius: 0 99px 99px 0; border-left: 0; color: rgba(255,255,255,.6); }
+  .e10n { display: flex; gap: 8px; padding: 8px 8px 0; }
+  .e10n input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 99px; border: 1px solid rgba(255,255,255,.17); background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 14px; }
+  .e10n input::placeholder { color: rgba(255,255,255,.4); }
   .eqs .row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
   .eqs label { width: 50px; flex: none; font-size: 11.5px; color: rgba(255,255,255,.48); font-variant-numeric: tabular-nums; }
   .eqs em { width: 46px; flex: none; text-align: right; font-style: normal; font-size: 12px; color: rgba(255,255,255,.62); font-variant-numeric: tabular-nums; }
@@ -830,6 +845,7 @@
   <button class="mi" id="optShuf"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-1.8-1.8-3.9 3.9-1.4-1.4 3.9-3.9zM3 6.5h3.6c1.2 0 2.3.6 3 1.5l5.6 7.5c.2.3.6.5 1 .5H17v-2l4 3-4 3v-2h-1.8c-1.2 0-2.3-.6-3-1.5L6.6 8.5c-.2-.3-.6-.5-1-.5H3zM3 16h2.5c.4 0 .8-.2 1-.5l1.2-1.6 1.2 1.6L8.5 17.5c-.7.9-1.8 1.5-3 1.5H3z"/></svg>Aleatorio<small id="sShuf">apagado</small></button>
   <button class="mi" id="optRep"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>Repetir<small id="sRep">apagado</small></button>
   <button class="mi" id="optEq"><svg viewBox="0 0 24 24"><path d="M5 3v8.1a2.5 2.5 0 0 0 0 4.8V21h2v-5.1a2.5 2.5 0 0 0 0-4.8V3zm6 0v3.1a2.5 2.5 0 0 0 0 4.8V21h2V10.9a2.5 2.5 0 0 0 0-4.8V3zm6 0v8.1a2.5 2.5 0 0 0 0 4.8V21h2v-5.1a2.5 2.5 0 0 0 0-4.8V3z"/></svg>Ecualizador<small id="sEq">plano</small></button>
+  <button class="mi" id="optVelAud"><svg viewBox="0 0 24 24"><path d="M4 6l8 6-8 6zm9 0l8 6-8 6z"/></svg>Velocidad y tono<small id="sVelAud">1×</small></button>
   <button class="mi" id="optSound"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>Sonido mejorado<small id="sSound">sí</small></button>
   <button class="mi" id="optSleep"><svg viewBox="0 0 24 24"><path d="M12.3 3a7.5 7.5 0 1 0 8.7 8.7A6.5 6.5 0 0 1 12.3 3z"/></svg>Dormir<small id="sSleep">apagado</small></button>
   <button class="mi hide" id="optVoz"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.9V21h2v-2.1a7 7 0 0 0 6-6.9z"/></svg>Pedir por voz<small>pon, siguiente…</small></button>
@@ -2131,17 +2147,21 @@ const AudioEngine = window.AudioEngine = (() => {
     const ceil = ctx.createGain(); ceil.gain.value = db2lin(-0.3);   // margen mínimo, antes se regalaba 1 dB
     const wet = ctx.createGain(), dry = ctx.createGain();
     const kar = makeKaraoke(ctx);
+    // v2: ecualizador gráfico de 10 bandas, balance y compresor (estado en claves musica.v2.*)
+    const eq10 = E.F10.map((f, i) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = E.Q10; b.gain.value = E.g10[i]; return b; });
+    const pan = ctx.createStereoPanner(); pan.pan.value = E.pan;
+    const comp = ctx.createDynamicsCompressor();
     let n = src; for (const x of [pre, kar.in]) { n.connect(x); n = x; } n = kar.out;
-    for (const x of [hp, ...hpf, hs1, hs2, ...eq]) { n.connect(x); n = x; } n.connect(xf.in); n = xf.out;
-    for (const x of [preamp, lim, ceil]) { n.connect(x); n = x; } n.connect(wet); wet.connect(ctx.destination);
+    for (const x of [hp, ...hpf, hs1, hs2, ...eq, ...eq10]) { n.connect(x); n = x; } n.connect(xf.in); n = xf.out;
+    for (const x of [pan, comp, preamp, lim, ceil]) { n.connect(x); n = x; } n.connect(wet); wet.connect(ctx.destination);
     src.connect(dry); dry.connect(ctx.destination);   // camino directo, sin procesar
-    E.nodes = { pre, kar, eq, hpf, hs1, hs2, xf, preamp, lim, wet, dry }; xf.set(VER.crossfeed, true); kar.set(E.pista, true); applyHp(true); applyHarsh(true); applyEq(true); applyNorm(true); applyMix(true);
+    E.nodes = { pre, kar, eq, eq10, pan, comp, hpf, hs1, hs2, xf, preamp, lim, wet, dry }; applyComp(true); xf.set(VER.crossfeed, true); kar.set(E.pista, true); applyHp(true); applyHarsh(true); applyEq(true); applyNorm(true); applyMix(true);
   };
   function applyEq(now) {
     if (!E.nodes) return;
     const g = E.preset === 'auto' ? autoG : (PRESETS[E.preset] || PRESETS.plano).g, t = ctxA.currentTime, tc = now ? 0.001 : .08;
     E.nodes.eq.forEach((b, i) => b.gain.setTargetAtTime(g[i], t, tc));
-    E.nodes.preamp.gain.setTargetAtTime(db2lin(-(Math.max(0, ...g) + hpBoost())), t, tc);   // compensa TODO lo que suben el EQ y el perfil: así el limitador no tiene que entrar a tapar. No depende del A/B: los dos lados suenan con la misma base
+    E.nodes.preamp.gain.setTargetAtTime(db2lin(-(Math.max(0, ...g) + Math.max(0, ...E.g10) + hpBoost())), t, tc);   // compensa TODO lo que suben el EQ y el perfil: así el limitador no tiene que entrar a tapar. No depende del A/B: los dos lados suenan con la misma base
   }
   function applyHp(now) {
     if (!E.nodes) return; const t = ctxA.currentTime, tc = now ? .001 : .05, f = HP[E.hp].f;
@@ -2196,6 +2216,66 @@ const AudioEngine = window.AudioEngine = (() => {
     const k = localStorage.getItem('musica.eq');
     if (k && PRESETS[k]) { E.preset = k; E.locked = true; }
   } catch (e) {}
+
+  /* ---------- v2: velocidad, tono, balance, compresor y ecualizador de 10 bandas ----------
+     Todo se guarda en claves nuevas musica.v2.*; las claves viejas (musica.eq, musica.eqPropio…) ni se leen ni se escriben aquí.
+     Ninguna función revienta si el AudioContext aún no existe: guardan el valor y attach() lo aplica al crear la cadena. */
+  const K2 = { eq10: 'musica.v2.eq10', pre: 'musica.v2.eqPresets', vel: 'musica.v2.velocidad', tono: 'musica.v2.tono', bal: 'musica.v2.balance', comp: 'musica.v2.compresor' };
+  const ls2 = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const num = (v, a, b, d) => { v = parseFloat(v); return isFinite(v) ? clamp(v, a, b) : d; };
+  const gains10 = a => Array.isArray(a) && a.length === 10 ? a.map(v => Math.round(num(v, -12, 12, 0) * 2) / 2) : null;
+  const json = k => { try { return JSON.parse(ls2.get(k) || 'null'); } catch (e) { return null; } };
+  E.F10 = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; E.Q10 = 1.41;
+  E.g10 = gains10(json(K2.eq10)) || new Array(10).fill(0);
+  E.rate = Math.round(num(ls2.get(K2.vel), .5, 2, 1) * 20) / 20;
+  E.keepPitch = ls2.get(K2.tono) !== '0';
+  E.pan = num(ls2.get(K2.bal), -1, 1, 0);
+  E.compOn = ls2.get(K2.comp) === '1';
+  E.userPresets = (() => { const a = json(K2.pre); return Array.isArray(a) ? a.map(p => p && typeof p.n === 'string' && gains10(p.g) ? { n: p.n.slice(0, 24), g: gains10(p.g) } : null).filter(Boolean) : []; })();
+  const t2 = () => ctxA.currentTime;
+  function applyRate() {   // el navegador devuelve la velocidad a defaultPlaybackRate al cargar otra canción: por eso se fijan las dos
+    try {
+      audio.defaultPlaybackRate = E.rate; if (audio.playbackRate !== E.rate) audio.playbackRate = E.rate;
+      for (const k of ['preservesPitch', 'webkitPreservesPitch', 'mozPreservesPitch']) if (k in audio) audio[k] = E.keepPitch;
+    } catch (e) {}
+  }
+  E.setRate = r => { E.rate = Math.round(num(r, .5, 2, 1) * 20) / 20; ls2.set(K2.vel, String(E.rate)); applyRate(); return E.rate; };
+  E.setKeepPitch = on => { E.keepPitch = !!on; ls2.set(K2.tono, E.keepPitch ? '1' : '0'); applyRate(); return E.keepPitch; };
+  ['loadstart', 'loadedmetadata', 'play'].forEach(ev => audio.addEventListener(ev, applyRate));
+  applyRate();
+  E.setPan = v => { E.pan = Math.round(num(v, -1, 1, 0) * 100) / 100; ls2.set(K2.bal, String(E.pan)); if (E.nodes) E.nodes.pan.pan.setTargetAtTime(E.pan, t2(), .03); return E.pan; };
+  function applyComp(now) {   // apagado = neutro (umbral 0 dB, razón 1:1): no toca la señal
+    if (!E.nodes) return; const c = E.nodes.comp, t = t2(), tc = now ? .001 : .05, on = E.compOn;
+    c.threshold.setTargetAtTime(on ? -26 : 0, t, tc); c.knee.setTargetAtTime(on ? 24 : 0, t, tc); c.ratio.setTargetAtTime(on ? 4 : 1, t, tc);
+    c.attack.setTargetAtTime(on ? .012 : .003, t, tc); c.release.setTargetAtTime(on ? .25 : .25, t, tc);
+  }
+  E.setCompressor = on => { E.compOn = !!on; ls2.set(K2.comp, E.compOn ? '1' : '0'); applyComp(false); return E.compOn; };
+  function applyEq10(now) {
+    if (E.nodes) { const t = t2(), tc = now ? .001 : .03; E.nodes.eq10.forEach((b, i) => b.gain.setTargetAtTime(E.g10[i], t, tc)); applyEq(false); }
+  }
+  E.setBand10 = (i, db) => { i = i | 0; if (i < 0 || i > 9) return false; E.g10[i] = Math.round(num(db, -12, 12, 0) * 2) / 2; ls2.set(K2.eq10, JSON.stringify(E.g10)); applyEq10(false); return true; };
+  E.setGains10 = arr => { const g = gains10(arr); if (!g) return false; E.g10 = g; ls2.set(K2.eq10, JSON.stringify(g)); applyEq10(false); return true; };
+  E.savePreset10 = name => {
+    name = String(name || '').trim().slice(0, 24); if (!name) return false;
+    const p = { n: name, g: E.g10.slice() }, i = E.userPresets.findIndex(x => x.n.toLowerCase() === name.toLowerCase());
+    if (i >= 0) E.userPresets[i] = p; else E.userPresets.push(p);
+    ls2.set(K2.pre, JSON.stringify(E.userPresets)); return true;
+  };
+  E.deletePreset10 = name => { const n = E.userPresets.length; E.userPresets = E.userPresets.filter(x => x.n !== name); ls2.set(K2.pre, JSON.stringify(E.userPresets)); return E.userPresets.length < n; };
+  E.applyPreset10 = name => { const p = E.userPresets.find(x => x.n === name); return p ? E.setGains10(p.g) : false; };
+  /* Respuesta del ecualizador de 10 bandas (dB) en las frecuencias dadas: fórmula RBJ de la campana, igual a la del BiquadFilter. Sirve para dibujar la curva sin AudioContext. */
+  E.curve10 = (freqs, fs = 48000) => freqs.map(f => {
+    let tot = 0; const w = 2 * Math.PI * f / fs, cw = Math.cos(w), sw2 = Math.sin(w);
+    E.F10.forEach((f0, i) => {
+      const g = E.g10[i]; if (!g) return;
+      const A = Math.pow(10, g / 40), w0 = 2 * Math.PI * f0 / fs, al = Math.sin(w0) / (2 * E.Q10), c0 = Math.cos(w0);
+      const b0 = 1 + al * A, b1 = -2 * c0, b2 = 1 - al * A, a0 = 1 + al / A, a1 = -2 * c0, a2 = 1 - al / A;
+      // |H(e^jw)|² con z = e^jw
+      const nr = b0 + b1 * cw + b2 * Math.cos(2 * w), ni = -(b1 * sw2 + b2 * Math.sin(2 * w)), dr = a0 + a1 * cw + a2 * Math.cos(2 * w), di = -(a1 * sw2 + a2 * Math.sin(2 * w));
+      tot += 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+    });
+    return tot;
+  });
 
   // ---------- pre-análisis ----------
   function makeFFT(N) {
@@ -3756,8 +3836,113 @@ function renderEq() {
     '</div><div class="eqs">' +
       EQ_LBL.map((f, i) => '<div class="row"><label>' + f + '</label><input type="range" min="-8" max="8" step="0.5" value="' + g[i] + '" data-b="' + i + '" aria-label="' + f + '"><em>' + dbTxt(g[i]) + '</em></div>').join('') +
     '</div><div class="ps-note">Mover una banda crea tu propio ajuste y se queda puesto. “Auto” deja que cada canción elija el suyo.' +
-      (AudioEngine.enhanced ? '' : ' Ahora mismo el ecualizador no suena: enciende “Sonido mejorado”.') + '</div>';
+      (AudioEngine.enhanced ? '' : ' Ahora mismo el ecualizador no suena: enciende “Sonido mejorado”.') + '</div>' + eq10Html();
+  drawEq10();
 }
+/* ---- Ecualizador gráfico de 10 bandas (se suma al de 5; los dos suenan a la vez y empieza plano) ---- */
+const E10_LBL = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
+let e10sel = 5;
+const e10Txt = i => (['31 Hz', '62 Hz', '125 Hz', '250 Hz', '500 Hz', '1 kHz', '2 kHz', '4 kHz', '8 kHz', '16 kHz'])[i] + ' · ' + dbTxt(AudioEngine.g10[i]);
+function eq10Html() {
+  const E = AudioEngine;
+  return '<div class="eqh">Gráfico de 10 bandas</div><div class="e10"><canvas id="e10c" aria-label="Ecualizador gráfico de 10 bandas: arrastra un punto hacia arriba o abajo"></canvas></div>' +
+    '<div class="e10b"><button class="eqp" data-e10="-" aria-label="Bajar la banda">−</button><span id="e10l">' + e10Txt(e10sel) + '</span><button class="eqp" data-e10="+" aria-label="Subir la banda">+</button><button class="eqp" data-e10="flat">Plano</button></div>' +
+    '<div class="eqh">Mis ajustes</div><div class="eqg" id="e10p">' + eq10Presets() + '</div>' +
+    '<div class="e10n"><input id="e10n" type="text" maxlength="24" placeholder="Nombre del ajuste" aria-label="Nombre del ajuste" enterkeyhint="done"><button class="eqp" data-e10="save">Guardar</button></div>' +
+    '<div class="ps-note">Arrastra los puntos de la curva (±12 dB) o usa − y +. Guarda la curva con un nombre para volver a ella cuando quieras.</div>';
+}
+function eq10Presets() {
+  const l = AudioEngine.userPresets;
+  return l.length ? l.map(p => '<span class="e10c"><button class="eqp' + (p.g.every((v, i) => v === AudioEngine.g10[i]) ? ' on' : '') + '" data-e10p="' + esc(p.n) + '">' + esc(p.n) + '</button><button class="eqp x" data-e10d="' + esc(p.n) + '" aria-label="Borrar ' + esc(p.n) + '">×</button></span>').join('') : '<div class="ps-note" style="padding:0 2px">Aún no guardas ninguno.</div>';
+}
+function drawEq10() {
+  const cv = $('e10c'); if (!cv) return;
+  const E = AudioEngine, dpr = Math.min(devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const top = 14, bot = H - 22, yOf = d => top + (12 - d) / 24 * (bot - top), xOf = i => (i + .5) / 10 * W, acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e98074';
+  c.font = '10px system-ui, sans-serif'; c.textAlign = 'center'; c.lineWidth = 1;
+  for (const d of [-12, -6, 0, 6, 12]) { c.strokeStyle = d ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.22)'; c.beginPath(); c.moveTo(0, yOf(d) + .5); c.lineTo(W, yOf(d) + .5); c.stroke(); }
+  for (let i = 0; i < 10; i++) { c.fillStyle = i === e10sel ? '#fff' : 'rgba(255,255,255,.4)'; c.fillText(E10_LBL[i], xOf(i), H - 7); }
+  const N = 120, fr = [], xs = []; for (let k = 0; k <= N; k++) { const i = -.5 + 10 * k / N; xs.push(i); fr.push(31.25 * Math.pow(2, i)); }
+  const db = E.curve10(fr).map(v => Math.max(-12, Math.min(12, v)));
+  c.beginPath(); xs.forEach((i, k) => { const x = (i + .5) / 10 * W, y = yOf(db[k]); k ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.lineTo(W, yOf(0)); c.lineTo(0, yOf(0)); c.closePath(); c.fillStyle = 'rgba(255,255,255,.07)'; c.fill();
+  c.beginPath(); xs.forEach((i, k) => { const x = (i + .5) / 10 * W, y = yOf(db[k]); k ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.strokeStyle = acc; c.lineWidth = 2.5; c.lineJoin = 'round'; c.stroke();
+  for (let i = 0; i < 10; i++) { const x = xOf(i), y = yOf(E.g10[i]), on = i === e10sel; c.beginPath(); c.arc(x, y, on ? 9 : 6, 0, 6.2832); c.fillStyle = on ? '#fff' : acc; c.fill(); if (on) { c.lineWidth = 3; c.strokeStyle = acc; c.stroke(); } }
+}
+function e10Paint() { drawEq10(); const l = $('e10l'); if (l) l.textContent = e10Txt(e10sel); const p = $('e10p'); if (p) p.innerHTML = eq10Presets(); }
+let e10drag = null;
+function e10At(ev) {
+  const cv = $('e10c'), r = cv.getBoundingClientRect(), H = r.height, top = 14, bot = H - 22;
+  const d = 12 - (ev.clientY - r.top - top) / (bot - top) * 24;
+  return { i: Math.max(0, Math.min(9, Math.floor((ev.clientX - r.left) / r.width * 10))), d: Math.max(-12, Math.min(12, d)) };
+}
+$('psB').addEventListener('pointerdown', e => {
+  if (PS.kind !== 'eq' || e.target.id !== 'e10c') return;
+  const a = e10At(e); e10sel = a.i; e10drag = e.pointerId; try { e.target.setPointerCapture(e.pointerId); } catch (x) {}
+  AudioEngine.setBand10(a.i, a.d); e10Paint(); buzz(4);
+});
+$('psB').addEventListener('pointermove', e => {
+  if (e10drag !== e.pointerId) return; const a = e10At(e); AudioEngine.setBand10(e10sel, a.d); e10Paint();
+});
+const e10End = e => { if (e10drag === e.pointerId) e10drag = null; };
+$('psB').addEventListener('pointerup', e10End); $('psB').addEventListener('pointercancel', e10End);
+$('psB').addEventListener('click', e => {
+  if (PS.kind !== 'eq') return;
+  const E = AudioEngine, b = e.target.closest('[data-e10]'), pn = e.target.closest('[data-e10p]'), dl = e.target.closest('[data-e10d]');
+  if (pn) { E.applyPreset10(pn.dataset.e10p); e10Paint(); buzz(6); return; }
+  if (dl) { E.deletePreset10(dl.dataset.e10d); e10Paint(); buzz(8); return; }
+  if (!b) return; const k = b.dataset.e10;
+  if (k === '-' || k === '+') E.setBand10(e10sel, E.g10[e10sel] + (k === '+' ? .5 : -.5));
+  else if (k === 'flat') E.setGains10(new Array(10).fill(0));
+  else if (k === 'save') {
+    const inp = $('e10n'), n = inp ? inp.value.trim() : '';
+    if (!n) { toast('Ponle un nombre al ajuste'); if (inp) inp.focus(); return; }
+    E.savePreset10(n); toast('Guardado: ' + n); e10Paint(); const i2 = $('e10n'); if (i2) i2.value = ''; buzz(10); return;
+  }
+  e10Paint(); buzz(4);
+});
+addEventListener('resize', () => { if (PS.kind === 'eq') drawEq10(); });
+
+/* ---- Velocidad, tono, balance y compresor ---- */
+const rTxt = r => String(Math.round(r * 100) / 100).replace('.', ',') + '×';
+const balTxt = v => Math.abs(v) < .025 ? 'centro' : (v < 0 ? 'izquierda ' : 'derecha ') + Math.round(Math.abs(v) * 100) + ' %';
+function paintVelAud() { const e2 = $('sVelAud'); if (!e2) return; const E = window.AudioEngine; e2.textContent = rTxt(E.rate) + (E.rate !== 1 && !E.keepPitch ? ' · tono libre' : ''); }
+function renderVel() {
+  const E = AudioEngine, chip = (r) => '<button class="eqp' + (Math.abs(E.rate - r) < .001 ? ' on' : '') + '" data-vr="' + r + '">' + rTxt(r) + '</button>';
+  $('psB').innerHTML =
+    '<div class="eqh">Velocidad de la música</div><div class="vbig"><span id="velTxt">' + rTxt(E.rate) + '</span></div>' +
+    '<div class="eqs"><div class="row"><label>0,5×</label><input type="range" min="0.5" max="2" step="0.05" value="' + E.rate + '" id="velR" aria-label="Velocidad de reproducción"><em>2×</em></div></div>' +
+    '<div class="eqg" id="velChips">' + [.5, .75, 1, 1.25, 1.5, 2].map(chip).join('') + '</div>' +
+    '<button class="tgl' + (E.keepPitch ? ' on' : '') + '" id="tonoT"><b>Mantener el tono</b><span>' + (E.keepPitch ? 'La voz no cambia de tono al acelerar o frenar.' : 'El tono sube y baja con la velocidad, como un disco.') + '</span><i></i></button>' +
+    '<div class="eqh">Balance izquierda / derecha</div><div class="vbig sm"><span id="balTxt">' + balTxt(E.pan) + '</span></div>' +
+    '<div class="eqs"><div class="row"><label>Izq.</label><input type="range" min="-1" max="1" step="0.05" value="' + E.pan + '" id="balR" aria-label="Balance"><em>Der.</em></div></div>' +
+    '<div class="eqg"><button class="eqp" data-bal="0">Centrar</button></div>' +
+    '<div class="eqh">Dinámica</div>' +
+    '<button class="tgl' + (E.compOn ? ' on' : '') + '" id="compT"><b>Compresor</b><span>Acerca lo suave a lo fuerte: se oyen mejor los detalles bajitos y los golpes fuertes no sobresalen.</span><i></i></button>' +
+    '<div class="ps-note">La velocidad vale siempre. Balance y compresor solo suenan con “Sonido mejorado” encendido' + (E.enhanced ? '.' : ' (ahora está apagado).') + '</div>';
+}
+function velSync() {   // refresca textos y chips sin volver a pintar el panel (para no soltar el deslizador)
+  const E = AudioEngine, t = $('velTxt'); if (t) t.textContent = rTxt(E.rate);
+  document.querySelectorAll('#velChips [data-vr]').forEach(x => x.classList.toggle('on', Math.abs(E.rate - +x.dataset.vr) < .001));
+  const bt = $('balTxt'); if (bt) bt.textContent = balTxt(E.pan); paintVelAud();
+}
+$('psB').addEventListener('click', e => {
+  if (PS.kind !== 'vel') return; const E = AudioEngine, v = e.target.closest('[data-vr]');
+  if (v) { E.setRate(+v.dataset.vr); renderVel(); paintVelAud(); buzz(6); return; }
+  if (e.target.closest('#tonoT')) { E.setKeepPitch(!E.keepPitch); renderVel(); paintVelAud(); buzz(6); return; }
+  if (e.target.closest('#compT')) { E.setCompressor(!E.compOn); renderVel(); buzz(6); return; }
+  if (e.target.closest('[data-bal]')) { E.setPan(0); renderVel(); buzz(6); }
+});
+$('psB').addEventListener('input', e => {
+  if (PS.kind !== 'vel') return;
+  if (e.target.id === 'velR') { AudioEngine.setRate(+e.target.value); velSync(); }
+  else if (e.target.id === 'balR') { AudioEngine.setPan(+e.target.value); velSync(); }
+});
+$('optVelAud').addEventListener('click', () => PS.open('vel', 'Velocidad y tono', renderVel));
+addEventListener('load', paintVelAud); paintVelAud();
 function paintEqName() { const e2 = $('sEq'); if (!e2) return; const E = window.AudioEngine; const p = E.presets.find(x => x.id === E.preset); e2.textContent = E.preset === 'propio' ? 'propio' : (p ? p.name.toLowerCase().split(' (')[0] : 'plano'); }
 $('psB').addEventListener('click', e => {
   if (PS.kind !== 'eq') return;
