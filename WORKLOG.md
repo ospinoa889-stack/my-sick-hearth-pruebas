@@ -37,5 +37,8 @@ y probadas en Chromium, más lo complicado que se pueda hacer. Lo imposible qued
   Redmi); el fondo sigue con la foto entera y se decodifica antes de llegar al centro. Carátulas preparadas ±6 (antes ±4).
 - Bucle del carrusel: al cambiar la tarjeta del centro quedaban 2-3 carTick por cuadro y las partículas se dibujaban
   hasta 3 veces por cuadro en cinematográfico. Ahora 1 por cuadro (prueba en gpu.test.js que falla con el código anterior).
-- Verificado: 11 suites OK; gpu.test.js 22/22 (las 3 pruebas nuevas fallan si se rompe el recorte, la precarga o el bucle).
+- Fondos de álbum: lienzo de 160 px con la forma de la pantalla (arte horneado o tonos + sombra SH) que estira el compositor.
+  Cambiar de fondo ya no repinta una capa de pantalla completa: rasterizado al arrastrar 133 → 61 trozos (la mitad era el fondo).
+  Ojo: la regla global `canvas{transition:opacity .9s}` (del corazón) no debe alcanzar a estos lienzos.
+- Verificado: 11 suites OK; gpu.test.js 25/25 (las pruebas nuevas fallan con el código anterior).
 - Sin verificar: fluidez real en el Redmi Note 14 4G (aquí Chromium dibuja sin GPU).

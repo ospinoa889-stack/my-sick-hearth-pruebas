@@ -49,6 +49,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;transition:op
    y partículas reaccionan mientras arrastras. Solo las tarjetas a ±3 del centro se dibujan (.vw); el resto queda fuera del render. */
 .stage{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:#050307}
 .stage .bg{position:absolute;inset:0;background:#07050a center/cover no-repeat;opacity:0;will-change:opacity}
+.stage canvas.bg{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);background:none;object-fit:cover;transition:none}   /* 1 px de más por lado: sin borde a medio píxel. Sin la transición de canvas{} (la del corazón): una capa tapada se suelta al instante */
 .stage .bg.ph{inset:-4%;background-position:50% 30%;animation:kb 24s ease-in-out infinite alternate}
 @keyframes kb{from{transform:scale(1)}to{transform:scale(1.09) translate(-1.2%,-1%)}}
 #cpt{position:absolute;inset:0;z-index:60;width:100%;height:100%;display:block;opacity:1;will-change:transform;transition:opacity .6s var(--m-fx)}   /* encima de las capas de fondo (z ≤ 41) */
@@ -958,7 +959,7 @@ function carTick(now){CAR.raf=0;const dt=CAR.last?Math.min(.064,(now-CAR.last)/1
 /* medidas: se calculan una vez por tamaño de pantalla (la tarjeta por px del arrastre sale de aquí) */
 function carSize(){const w=deck.clientWidth||innerWidth,h=deck.clientHeight||innerHeight,cw=Math.round(Math.min(w*.66,h*.34,330)),cy=Math.round(Math.max(h*.43,82+cw/2));
   Object.assign(CAR,{cw,cy,x1:cw*.74,x2:cw*.3,z1:cw*.62,z2:cw*.36,rot:56,gap:cw+Math.round(w*.05),flat:EFX==='ligero'});CAR.step=CAR.flat?CAR.gap:CAR.x1*.86;
-  deck.style.setProperty('--cw',cw+'px');deck.style.setProperty('--cy',cy+'px');phSize(cw);deck.style.setProperty('--persp',Math.round(cw*3.4)+'px');
+  deck.style.setProperty('--cw',cw+'px');deck.style.setProperty('--cy',cy+'px');phSize(cw);for(const e of BGL)if(e._on&&e._cv&&e._v)bgPaint(e,e._v);deck.style.setProperty('--persp',Math.round(cw*3.4)+'px');
   deck.classList.toggle('rm',MOV.reduced());CAR.vis.forEach(k=>{const e=rail.children[k];if(e)e.querySelector('.card')._t=null});ptSize();CAR.dirty=true;carApply()}
 /* coloca una tarjeta a la distancia d del centro (d en tarjetas, con signo). Solo escribe lo que cambió.
    El giro llega antes que el desplazamiento (1-(1-m)^2,2): a mitad de camino las dos tarjetas del centro ya no se tocan,
@@ -993,17 +994,30 @@ function carNear(){const n=Math.max(0,Math.min(ALB.length-1,Math.round(CAR.pos))
    Va por tiempo y no por posición: en un golpe largo va directo al destino en vez de parpadear disco por disco, y si los
    cambios llegan muy seguidos espera a que el fundido anterior vaya por la mitad. Las capas tapadas del todo se reciclan. */
 const BGD=560;let BGT=null,BGW=-1,BGZ=1,BGto=0;
-function bgImg(i){const a=ALB[i];if(!a)return null;const ph=a.img&&!a.real&&!a.lib?'ph-'+a.img:'';let img;
-  if(ph)img='linear-gradient(#000a,#0009),var(--ph)';else{const b=BK.get(artKey(i));if(b&&b.u)img=`url(${b.u})`;else{const [h,h2]=hues(rail.children[i]);img=`radial-gradient(90% 55% at 22% 22%,hsl(${h} 70% 30%),transparent 72%),radial-gradient(85% 60% at 86% 78%,hsl(${h2} 65% 24%),transparent 72%),linear-gradient(#0d0912,#050307)`}}
-  return {cls:'bg'+(ph?' ph '+ph:''),img:SH+','+img}}
-function bgFree(e){e._on=0;if(e._fa){e._fa.cancel();e._fa=null}e.style.opacity=0;e.className='bg'}
-function bgTo(i,force){const v=bgImg(i);if(!v)return;const key=v.cls+v.img;
+/* Cada capa de fondo de un álbum (o de una tarjeta sin foto) es un lienzo chico (160 px de ancho, con la forma de la pantalla)
+   donde se pinta una vez lo mismo que antes iba en CSS: su arte horneado (o los dos tonos de respaldo) y la sombra SH. El
+   compositor lo estira: cambiar de fondo ya no repinta una capa de pantalla completa (antes, la mitad de todo lo que se
+   rasterizaba al arrastrar). Las fotos de muestra siguen en CSS: foto entera con su Ken Burns, se pintan solo al llegar. */
+function bgImg(i){const a=ALB[i];if(!a)return null;const ph=a.img&&!a.real&&!a.lib?'ph-'+a.img:'';
+  if(ph)return {cv:0,cls:'bg ph '+ph,img:SH+',linear-gradient(#000a,#0009),var(--ph)',key:'ph:'+ph};
+  const ak=artKey(i),b=ak&&BK.get(ak);if(b&&b.bm)return {cv:1,bm:b.bm,key:'bk:'+ak};
+  const [h,h2]=hues(rail.children[i]);return {cv:1,h,h2,key:'g:'+h+':'+h2}}
+function bgEll(g,W,H,cx,cy,rx,ry,stops){g.save();g.translate(cx*W,cy*H);g.scale(rx*W,ry*H);const r=g.createRadialGradient(0,0,0,0,0,1);for(const [o,c] of stops)r.addColorStop(o,c);g.fillStyle=r;g.fillRect(-cx/rx,-cy/ry,1/rx,1/ry);g.restore()}
+function bgPaint(c,v){const sw=stage.clientWidth||innerWidth,sh=stage.clientHeight||innerHeight,W=160,H=Math.max(1,Math.round(W*sh/sw));if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+  const g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.fillStyle='#07050a';g.fillRect(0,0,W,H);
+  if(v.bm){const w=v.bm.width,h=v.bm.height,s=Math.max(W/w,H/h);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(v.bm,(W-w*s)/2,(H-h*s)/2,w*s,h*s)}   /* center/cover */
+  else{const l=g.createLinearGradient(0,0,0,H);l.addColorStop(0,'#0d0912');l.addColorStop(1,'#050307');g.fillStyle=l;g.fillRect(0,0,W,H);
+    bgEll(g,W,H,.86,.78,.85,.6,[[0,`hsla(${v.h2},65%,24%,1)`],[.72,`hsla(${v.h2},65%,24%,0)`]]);bgEll(g,W,H,.22,.22,.9,.55,[[0,`hsla(${v.h},70%,30%,1)`],[.72,`hsla(${v.h},70%,30%,0)`]])}
+  bgEll(g,W,H,.5,.43,1.3,.75,[[.38,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.533)']]);   /* SH: viñeta y degradados de arriba y abajo */
+  const l=g.createLinearGradient(0,0,0,H);for(const [o,a] of [[0,.733],[.17,0],[.48,0],[.7,.533],[1,.933]])l.addColorStop(o,`rgba(0,0,0,${a})`);g.fillStyle=l;g.fillRect(0,0,W,H)}
+function bgFree(e){e._on=0;if(e._fa){e._fa.cancel();e._fa=null}e.style.opacity=0;if(!e._cv)e.className='bg'}
+function bgTo(i,force){const v=bgImg(i);if(!v)return;const key=v.key;
   if(!force&&BGT&&BGT.key===key){BGT.k=i;BGW=-1;return}
-  const now=performance.now(),bk=BK.get(artKey(i)),wait=Math.max(BGT?BGT.t0+BGD*.55-now:0,!force&&bk&&!bk.u&&bk.t?bk.t+350-now:0);   /* si su fondo se está horneando, lo espera (máx. 0,35 s) en vez de pasar por el de respaldo */
+  const now=performance.now(),bk=BK.get(artKey(i)),wait=Math.max(BGT?BGT.t0+BGD*.55-now:0,!force&&bk&&!bk.bm&&bk.t?bk.t+350-now:0);   /* si su fondo se está horneando, lo espera (máx. 0,35 s) en vez de pasar por el de respaldo */
   if(!force&&wait>0){BGW=i;clearTimeout(BGto);BGto=setTimeout(bgTick,wait+4);return}
   BGW=-1;if(BGZ>40){BGZ=1;BGL.filter(e=>e._on).sort((a,b)=>a.style.zIndex-b.style.zIndex).forEach(e=>e.style.zIndex=++BGZ)}
-  let el=BGL.find(e=>!e._on);if(!el){el=document.createElement('i');el.className='bg';stage.insertBefore(el,PT.cv);BGL.push(el)}
-  el._on=1;el.className=v.cls;el.style.backgroundImage=v.img;el.style.zIndex=++BGZ;if(el._fa)el._fa.cancel();
+  let el=BGL.find(e=>!e._on&&!e._cv===!v.cv);if(!el){el=document.createElement(v.cv?'canvas':'i');el.className='bg';el._cv=!!v.cv;stage.insertBefore(el,PT.cv);BGL.push(el)}
+  el._on=1;if(v.cv){el._v=v;bgPaint(el,v)}else{el.className=v.cls;el.style.backgroundImage=v.img}el.style.zIndex=++BGZ;if(el._fa)el._fa.cancel();
   const L={el,k:i,key,t0:now},z=BGZ;BGT=L;
   el._fa=el.animate([{opacity:0},{opacity:1}],{duration:MOV.reduced()?300:BGD,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});
   el._fa.onfinish=()=>{if(!el._on)return;el.style.opacity=1;if(el._fa){el._fa.cancel();el._fa=null}
@@ -1011,19 +1025,19 @@ function bgTo(i,force){const v=bgImg(i);if(!v)return;const key=v.cls+v.img;
     if(BGT===L&&BGL.every(e=>e===el||!e._on)){el.style.zIndex=BGZ=1}}}
 function bgTick(){const n=ALB.length;if(!n)return;const w=Math.max(0,Math.min(n-1,CAR.anim&&!CAR.drag?CAR.tgt:Math.round(CAR.pos)));if(BGT&&BGT.k===w&&BGW<0)return;bgTo(w)}
 /* llegó el horneado (o una carátula) de lo que se ve arriba: se funde a la versión nueva */
-function bgRefresh(){if(!BGT)return;const v=bgImg(BGT.k);if(v&&v.cls+v.img!==BGT.key)bgTo(BGT.k,1)}
+function bgRefresh(){if(!BGT)return;const v=bgImg(BGT.k);if(v&&v.key!==BGT.key)bgTo(BGT.k,1)}
 /* arte horneado una vez por álbum: fondo borroso 48×96 (ctx.filter, sin desenfoque en vivo) y paleta de 3-5 colores vivos */
 const BK=new Map(),bkQ=[];let bkOn=false;
 const bkC=document.createElement('canvas');bkC.width=48;bkC.height=96;const bkG=bkC.getContext('2d');
 const pcC=document.createElement('canvas');pcC.width=pcC.height=24;const pcG=pcC.getContext('2d',{willReadFrequently:true});
 function artKey(i){const a=ALB[i];if(!a)return '';if(a.img&&!a.real&&!a.lib)return 'img:'+a.img;if(!a.real)return '';const c=window.libCk&&libCk(a);return c?'ck:'+c.k:''}
-function bakeNear(n,only){for(let d=0;d<=(only?0:3);d++)for(const j of d?[n+d,n-d]:[n]){const k=artKey(j);if(!k||BK.has(k))continue;const a=ALB[j],src=k[0]==='i'?IMG[a.img]:(libCk(a)||{}).b;if(!src)continue;BK.set(k,{u:null,pal:null,t:performance.now()});d?bkQ.push([k,src]):bkQ.unshift([k,src,1])}
+function bakeNear(n,only){for(let d=0;d<=(only?0:3);d++)for(const j of d?[n+d,n-d]:[n]){const k=artKey(j);if(!k||BK.has(k))continue;const a=ALB[j],src=k[0]==='i'?IMG[a.img]:(libCk(a)||{}).b;if(!src)continue;BK.set(k,{bm:null,pal:null,t:performance.now()});d?bkQ.push([k,src]):bkQ.unshift([k,src,1])}
   if(!bkOn&&bkQ.length)bkRun()}
 async function bkRun(){bkOn=true;while(bkQ.length){if(!bkQ[0][2]&&(CAR.drag||CAR.anim)){await new Promise(r=>setTimeout(r,120));continue}const [k,src]=bkQ.shift();try{await bake1(k,src)}catch(e){console.warn('[carrusel] arte',e)}await new Promise(r=>(window.requestIdleCallback||setTimeout)(r,{timeout:250}))}bkOn=false}   /* uno por rato libre: no compite con los cuadros */
 async function bake1(k,src){const bl=typeof src==='string'?await (await fetch(src)).blob():src,bm=await createImageBitmap(bl,{resizeWidth:64,resizeQuality:'medium'}),w=bm.width,h=bm.height,s=Math.max(48/w,96/h)*1.3;
   bkG.clearRect(0,0,48,96);bkG.filter='blur(4px) saturate(1.55) brightness(.52)';bkG.drawImage(bm,(48-w*s)/2,(96-h*s)/2,w*s,h*s);bkG.filter='none';
-  const b=await new Promise(r=>bkC.toBlob(r,'image/png'));pcG.clearRect(0,0,24,24);pcG.drawImage(bm,0,0,24,24);const pal=palOf(pcG.getImageData(0,0,24,24).data);bm.close&&bm.close();
-  const o=BK.get(k)||{};o.u=b?URL.createObjectURL(b):null;o.pal=pal;BK.set(k,o);
+  const bb=await createImageBitmap(bkC).catch(()=>null);pcG.clearRect(0,0,24,24);pcG.drawImage(bm,0,0,24,24);const pal=palOf(pcG.getImageData(0,0,24,24).data);bm.close&&bm.close();
+  const o=BK.get(k)||{};o.bm=bb;o.pal=pal;BK.set(k,o);   /* el arte horneado queda como ImageBitmap de 48×96: el fondo lo pinta en su lienzo */
   if(BGW>=0&&artKey(BGW)===k)bgTick();else if(BGT&&artKey(BGT.k)===k)bgRefresh();if(artKey(CAR.ck)===k)ptPal(CAR.ck)}
 window.carArt=()=>{bgRefresh();if(CAR.ck>=0){bakeNear(CAR.ck);ptPal(CAR.ck)}carKick()};
 const hsl2rgb=([h,s,l])=>{const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return [f(0)*255|0,f(8)*255|0,f(4)*255|0]};

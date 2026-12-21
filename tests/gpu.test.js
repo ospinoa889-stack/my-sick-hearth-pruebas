@@ -7,6 +7,7 @@
 //  - fotos de muestra: la cara usa una copia del tamaño de la tarjeta (se ve igual que la foto entera); el fondo usa la foto entera y
 //    se decodifica antes de llegar al centro; carátulas puestas de −6 a +6, también en las tarjetas ocultas
 //  - un solo carTick por cuadro (y las partículas se dibujan una vez por cuadro) al arrastrar y al frenar
+//  - fondos de álbum en un lienzo chico: iguales al CSS de antes y cambiarlos no rasteriza la capa de pantalla completa
 // Uso: node tests/gpu.test.js   (desde la raíz del proyecto). Sale con 1 si algo falla.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -132,6 +133,40 @@ const fakeLib = (p, n) => p.evaluate(async n => {
       const T2 = Date.now() / 1000; await touch('touchStart', 330, T2); for (let i = 1; i <= 5; i++) { await sleep(10); await touch('touchMove', 330 - i * 40, T2 + i * .01) } await touch('touchEnd', 0, T2 + .06); await sleep(2200); }
     const tk = await p.evaluate(() => { const F = [...__F.values()]; return { n: F.length, max: Math.max(...F.map(x => x.t)), dup: F.filter(x => x.t > 1).length, pt: Math.max(...F.map(x => x.pt)) } });
     ok(`un solo carTick por cuadro al arrastrar y al frenar (${tk.n} cuadros, máx ${tk.max}, con repetidos ${tk.dup}; partículas máx ${tk.pt} por cuadro)`, tk.n > 60 && tk.max === 1 && tk.pt <= 1);
+    // fondos de álbum: un lienzo chico que estira el compositor. Se ve igual que el CSS de antes (SH + arte horneado en center/cover,
+    // o los dos tonos de respaldo) y cambiarlo no repinta una capa de pantalla completa
+    const SHc = 'linear-gradient(180deg,#000b,#0000 17%,#0000 48%,#0008 70%,#000e),radial-gradient(130% 75% at 50% 43%,#0000 38%,#0008)';
+    await p.addStyleTag({ content: '.rail,#cpt,.bars,.deck > :not(.stage){visibility:hidden!important}' });   /* solo el fondo: nada de la interfaz que se mueva entre una captura y otra */
+    for (const tipo of ['horneado', 'respaldo']) {
+      const j = await p.evaluate(t => ALB.findIndex((a, i) => t === 'horneado' ? a.real && !a.pl && BK.get(artKey(i)) : !a.img && !artKey(i)), tipo);
+      if (j < 0) { ok(`fondo ${tipo}: hay una tarjeta para probar`, false); continue }
+      await p.evaluate(j => { setI(j, true); bakeNear(j, 1) }, j); await sleep(2200);
+      const ref = await p.evaluate(async ([j, SHc]) => { const v = bgImg(j), el = BGL.find(e => e._on && e === BGT.el); let css;
+        if (v.bm) { const c = document.createElement('canvas'); c.width = v.bm.width; c.height = v.bm.height; c.getContext('2d').drawImage(v.bm, 0, 0); const u = URL.createObjectURL(await new Promise(r => c.toBlob(r, 'image/png'))); const im = new Image(); im.src = u; await im.decode(); css = `${SHc},url(${u})` }
+        else css = `${SHc},radial-gradient(90% 55% at 22% 22%,hsl(${v.h} 70% 30%),transparent 72%),radial-gradient(85% 60% at 86% 78%,hsl(${v.h2} 65% 24%),transparent 72%),linear-gradient(#0d0912,#050307)`;
+        const d = document.createElement('i'); d.id = 'bgref'; d.style.cssText = `position:absolute;inset:0;z-index:55;background:#07050a center/cover no-repeat;background-image:${css};visibility:hidden`; stage.appendChild(d);
+        return { tag: el && el.tagName, w: el && el.width, h: el && el.height, sw: stage.clientWidth, sh: stage.clientHeight, key: v.key } }, [j, SHc]);
+      const shot = async () => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: { x: 3, y: 3, width: ref.sw - 6, height: ref.sh - 6, scale: .5 } })).data;
+      const a = await shot(); await p.evaluate(() => { document.getElementById('bgref').style.visibility = 'visible' }); await sleep(500); const c = await shot(); await p.evaluate(() => document.getElementById('bgref').remove());
+      const d = await p.evaluate(async ([a, c]) => { const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const cv = new OffscreenCanvas(im.width, im.height), g = cv.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data };
+        const A = await px(a), C = await px(c); let s = 0, n = 0, mx = 0; for (let i = 0; i < Math.min(A.length, C.length); i += 4) { let pm = 0; for (let q = 0; q < 3; q++) { const e = Math.abs(A[i + q] - C[i + q]); s += e; n++; if (e > pm) pm = e } if (pm > 12) mx++ } return { m: s / n, big: mx / (n / 3) } }, [a, c]);
+      ok(`fondo ${tipo} (${String(ref.key).slice(0, 18)}…): lienzo ${ref.tag} ${ref.w}×${ref.h} con la forma de la pantalla; igual al CSS de antes, diferencia media ${d.m.toFixed(2)}, píxeles con más de 12 de diferencia ${(d.big * 100).toFixed(3)} %`,
+        ref.tag === 'CANVAS' && ref.w === 160 && Math.abs(ref.h / ref.w - ref.sh / ref.sw) < .01 && d.m < 1.5 && d.big < .002);
+    }
+    { const js = await p.evaluate(() => ALB.map((a, i) => a.real && !a.pl ? i : -1).filter(i => i >= 0).slice(2, 8));
+      const evs = []; const h = e => evs.push(...e.value); cdp.on('Tracing.dataCollected', h); const done = new Promise(r => cdp.once('Tracing.tracingComplete', r));
+      await cdp.send('Tracing.start', { categories: 'cc,disabled-by-default-cc.debug', transferMode: 'ReportEvents' });
+      for (const j of js) { await p.evaluate(j => bgTo(j, 1), j); await sleep(700) }
+      await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', h);
+      const R = evs.filter(e => e.ph === 'X' && e.name === 'RasterTask').length;
+      ok(`cambiar el fondo ${js.length} veces rasteriza ${R} trozos (antes unos 15 por cambio: la capa entera)`, R <= js.length * 2); }
+    { const r = await p.evaluate(async () => { const js = ALB.map((a, i) => a.real && !a.pl ? i : -1).filter(i => i >= 0), A = js[9], B = js[10], fr = () => new Promise(r => requestAnimationFrame(r));
+        const until = async (f, ms) => { const t = performance.now(); while (!f() && performance.now() - t < ms) await fr() };
+        bakeNear(A, 1); bakeNear(B, 1); await until(() => [A, B].every(i => (BK.get(artKey(i)) || {}).bm), 6000);   /* horneados ya: no llega un fundido extra después */
+        const fin = async j => { await until(() => BGT && BGT.k === j && BGT.el._fa, 2000); if (BGT.el._fa) await BGT.el._fa.finished.catch(() => {}); await fr(); await fr() };   /* espera el fundido de verdad */
+        setI(A, true); await fin(A); setI(B, true); await fin(B); return BGL.filter(e => e._cv).map(e => ({ on: e._on, o: +(+getComputedStyle(e).opacity).toFixed(2) })) });
+      ok(`al terminar el fundido la capa tapada se suelta al instante (sin la transición de canvas{}): ${JSON.stringify(r)}`, r.filter(x => x.on).length === 1 && r.filter(x => !x.on).every(x => x.o === 0)); }
+    await p.evaluate(() => document.querySelectorAll('style').forEach(s => { if (s.textContent.startsWith('.rail,#cpt,.bars')) s.remove() }));
     ok(`sin errores de JS ${errs.slice(0, 3).join(' | ')}`, !errs.length);
     await ctx.close();
   }
