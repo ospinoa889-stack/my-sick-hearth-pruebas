@@ -1437,7 +1437,7 @@ function listaTiles(){
     const us=(a.cks||[]).map(coverUrl).filter(Boolean),h=hue(a.k),
       cv=us.length>=4?`<span class="lc q">${us.slice(0,4).map(u=>`<i style="background-image:url(${u})"></i>`).join('')}</span>`
         :`<span class="lc" style="${us[0]?`background-image:url(${us[0]})`:`background:linear-gradient(135deg,hsl(${h} 55% 32%),hsl(${(h+40)%360} 55% 15%))`}"></span>`;
-    return `<button class="lm" data-lst="${i}" style="--i:${Math.min(j,10)}">${cv}<b>${esc(a.n)}</b><span>${esc(a.sub||'')}</span><em>${a.rec?'Para pedir':a.tr.length+(a.tr.length===1?' canción':' canciones')}</em></button>`}).join('')+'</div>'}
+    return `<button class="lm" data-lst="${i}" style="--i:${Math.min(j,10)}">${cv}<b>${esc(a.n)}</b><span>${esc(a.sub||'')}</span><em>${a.rec?'Para pedir':a.flow?'Elige tu ánimo':a.tr.length+(a.tr.length===1?' canción':' canciones')}</em></button>`}).join('')+'</div>'}
 const rowAl=(a,i,cls)=>{const ck=ckFor(a),u=ck?coverUrl(ck):null;return `<div class="tr${cls?' '+cls:''}" data-al="${i}"><span class="th" style="${u?`background-image:url(${u})`:`background:hsl(${hue(a.k)} 50% 22%)`}"></span><div><b>${esc(a.n)}</b><span>${esc(a.sub||'')}${a.sub?' · ':''}${a.tr.length} ${a.tr.length===1?'canción':'canciones'}</span></div></div>`};
 function artistRows(L){
   const G=new Map();
