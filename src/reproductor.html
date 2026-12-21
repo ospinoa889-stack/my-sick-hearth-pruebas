@@ -404,14 +404,19 @@
   .lyr-col { grid-area: lines; position: relative; overflow: hidden; cursor: grab;
     -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 12%, #000 82%, transparent); }
   .lyr-list { position: absolute; left: 0; right: 0; top: 0; max-width: 680px; transform: translateY(0); will-change: transform; }
-  .lyr-list p { margin: 0; padding: 9px 0; font-size: clamp(24px, 6vw, 36px); line-height: 1.22; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere;
+  .lyr-list p { margin: 0; padding: 9px 0; font-size: calc(clamp(24px, 6vw, 36px) * var(--lyr-k, 1)); line-height: 1.22; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere;
     opacity: .34; transition: opacity .6s cubic-bezier(.4,0,.2,1); cursor: pointer; }   /* sin agrandar el texto: en Android se redibujaba al final y daba un saltito */
   .lyr-list p.on { opacity: 1; }
   .lyr-list p.sp { height: 14px; padding: 0; cursor: default; }
   .lyr-list p.dots { letter-spacing: .2em; }
   .lyr-list p.dots.on { animation: lyrPulse 1.6s ease-in-out infinite; }
   @keyframes lyrPulse { 50% { opacity: .45; } }
-  .lyr.plain .lyr-list p { opacity: .9; transform: none; cursor: default; font-size: clamp(20px, 5vw, 28px); font-weight: 600; }
+  .lyr.plain .lyr-list p { opacity: .9; transform: none; cursor: default; font-size: calc(clamp(20px, 5vw, 28px) * var(--lyr-k, 1)); font-weight: 600; }
+  /* palabra por palabra (LRC con <mm:ss.xx>): en la línea activa lo cantado se enciende y la palabra que suena brilla */
+  .lyr-list p.on .w { opacity: .42; transition: opacity .18s linear, text-shadow .18s linear; }
+  .lyr-list p.on .w.w-ya { opacity: 1; }
+  .lyr-list p.on .w.w-ya { opacity: .88; }
+  .lyr-list p.on .w.w-on { opacity: 1; text-shadow: 0 0 6px rgba(255,255,255,.9), 0 0 20px rgba(255,255,255,.55); }
   .lyr.plain .lyr-list { padding: 80px 0 30vh; }
   .lyr-note { position: absolute; left: 0; top: 44px; z-index: 1; font-size: 12px; color: rgba(255,255,255,.6); letter-spacing: .02em; }
   .lyr-msg[hidden], .lyr-note[hidden] { display: none; }
@@ -437,6 +442,15 @@
   .lyr-menu button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
   .lyr-menu button:hover { background: rgba(255,255,255,.08); }
   .lyr-menu small { display: block; padding: 6px 12px 4px; font-size: 11px; color: rgba(255,255,255,.55); }
+  .lyr-menu { max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; }
+  .lyr-menu button em { margin-left: auto; font-style: normal; font-size: 12px; color: rgba(255,255,255,.55); }
+  .lyr-menu button.on em { color: #fff; font-weight: 600; }
+  .lyr-menu hr { margin: 6px 4px; border: 0; border-top: 1px solid rgba(255,255,255,.12); }
+  .lyr-tam { display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+  .lyr-menu .lyr-tam button { width: 44px; flex: none; justify-content: center; padding: 0; font-weight: 700; }
+  .lyr-menu .lyr-tam button:disabled { opacity: .3; cursor: default; background: none; }
+  .lyr-tam b { flex: 1; text-align: center; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .lyr-menu .lyr-tam #lyrTamRst { width: auto; padding: 0 10px; font-size: 12px; font-weight: 500; color: rgba(255,255,255,.7); }
   /* celular en vertical: portada pequeña arriba, la letra ocupa el resto */
   @media (max-aspect-ratio: 1/1), (max-width: 720px) {
     .lyr::after { background: radial-gradient(130% 90% at 50% 45%, transparent 40%, rgba(0,0,0,.6) 100%), rgba(0,0,0,.38); }
@@ -919,6 +933,11 @@
       <button id="lyrFwd">Adelantar letra 0,25 s</button>
       <button id="lyrBwd">Atrasar letra 0,25 s</button>
       <button id="lyrEdit">Pegar o corregir letra</button>
+      <hr>
+      <small>Tamaño del texto</small>
+      <div class="lyr-tam"><button id="lyrTamMenos" aria-label="Letra más pequeña">A−</button><b id="lyrTamTxt">100 %</b><button id="lyrTamMas" aria-label="Letra más grande">A+</button><button id="lyrTamRst">Restablecer</button></div>
+      <button id="lyrPant" aria-pressed="false">Mantener la pantalla encendida<em id="lyrPantTxt">no</em></button>
+      <button id="lyrBloq" aria-pressed="false">Letra en la pantalla de bloqueo<em id="lyrBloqTxt">no</em></button>
     </div>
   </div>
   <div class="lyr-art" id="lyrArt"><div class="cv" id="lyrCv"></div><b id="lyrT"></b><span id="lyrA"></span></div>
@@ -3397,6 +3416,7 @@ async function demoSong() {
   const RM = matchMedia('(prefers-reduced-motion: reduce)');
   const LYR_SEEN = 'musica.letraPista', OFF_KEY = 'musica.letraDesfase';
   let cur = null, song = null, items = [], times = [], active = -2, offset = 0, open = false, token = 0, manual = false, manualT = 0, raf = 0;
+  let wl = [], wIdx = -2;   // palabra por palabra: wl[i] = { t: [tiempos], el: [spans] } de la línea items[i]
 
   /* ---------- canción actual ---------- */
   function songNow(title, artist, album, file) {
@@ -3420,7 +3440,7 @@ async function demoSong() {
     const all = readOffs(), k = offsKey(); if (!k) return;
     v = Math.round(v * 4) / 4; if (v) all[k] = v; else delete all[k];
     try { localStorage.setItem(OFF_KEY, JSON.stringify(all)); } catch (e) {}
-    paintOff(); active = -2; follow(true);
+    paintOff(); active = -2; follow(true); verso();
     toast(v === 0 ? 'Letra sin desfase' : (v > 0 ? 'Letra adelantada ' : 'Letra atrasada ') + Math.abs(v).toFixed(2).replace('.', ',') + ' s');
   }
   function paintOff() { const v = getOff(); $('lyrOffTxt').textContent = 'Desfase: ' + (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2).replace('.', ',') + ' s'; }
@@ -3504,7 +3524,7 @@ void main(){
 
   /* ---------- cargar y pintar ---------- */
   async function load(s) {
-    const my = ++token; song = s; cur = null;
+    const my = ++token; song = s; cur = null; verso();
     $('lyrT').textContent = $('title').textContent; $('lyrA').textContent = $('artist').textContent;
     $('lyrAlbum').textContent = (s && s.album) || $('artist').textContent || '';
     paintFav(); paintOff(); paintCover();
@@ -3513,7 +3533,7 @@ void main(){
     if (!s.duracion) { await waitMeta(); if (my !== token) return; if (audio.duration) s.duracion = audio.duration; }
     let r; try { r = await Lx.obtenerLetra(s); } catch (e) { r = { estado: 'sin-letra' }; }
     if (my !== token) return;
-    cur = r; render(r);
+    cur = r; render(r); verso();
     if ((r.estado === 'sincronizada' || r.estado === 'texto') && !open && !localStorage.getItem(LYR_SEEN)) {
       localStorage.setItem(LYR_SEEN, '1'); toast('La letra está en ⋮ › Letra');
     }
@@ -3541,7 +3561,7 @@ void main(){
   const busqueda = s => [Lx.limpiarTitulo(s.titulo || Lx.datosDeArchivo(s.archivo).titulo), s.artista || Lx.datosDeArchivo(s.archivo).artista, 'letra'].filter(Boolean).join(' ');
   function render(r) {
     lyr.classList.remove('edit', 'plain'); list.innerHTML = ''; msg.hidden = true; $('lyrNote').hidden = true;
-    items = []; times = []; active = -2; setManual(false);
+    items = []; times = []; wl = []; wIdx = -2; active = -2; setManual(false);
     const e = r.estado;
     $('sLyr').textContent = e === 'sincronizada' ? 'sincronizada' : e === 'texto' ? 'sin sincronizar' : e === 'buscando' ? 'buscando…' : e === 'instrumental' ? 'instrumental' : 'no';
     if (e === 'buscando') return say('Buscando la letra…');
@@ -3549,15 +3569,22 @@ void main(){
     if (e === 'instrumental') return say('Canción instrumental');
     if (e === 'sin-letra') return say('No encontré la letra', true);
     const frag = document.createDocumentFragment();
-    const add = (t, text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; frag.appendChild(p); items.push(p); times.push(t); };
+    const add = (t, text, cls, pal) => {
+      const p = document.createElement('p'); if (cls) p.className = cls;
+      if (pal) {   // cada trozo con su tiempo en su span; el texto completo es el mismo que el de la línea
+        const el = pal.map(x => { const sp = document.createElement('span'); sp.className = 'w'; sp.textContent = x.w; p.appendChild(sp); return sp; });
+        wl[items.length] = { t: pal.map(x => x.t), el };
+      } else p.textContent = text;
+      frag.appendChild(p); items.push(p); times.push(t);
+    };
     if (e === 'texto') { lyr.classList.add('plain'); $('lyrNote').hidden = false; r.lineas.forEach(l => add(null, l.texto, l.texto ? '' : 'sp')); }
     else {
-      const L = r.lineas;
+      const L = r.lineas, W = palabras(r.lrc, L);
       if (L.length && L[0].t > 5) add(0, '• • •', 'dots');                            // intro larga
       L.forEach((l, i) => {
         const gap = (L[i + 1] ? L[i + 1].t : (audio.duration || l.t + 6)) - l.t;
         if (!l.texto) add(l.t, gap > 5 ? '• • •' : '', gap > 5 ? 'dots' : 'sp');     // instrumental de más de 5 s
-        else add(l.t, l.texto);
+        else add(l.t, l.texto, '', W && W[i]);
       });
     }
     list.appendChild(frag);
@@ -3592,12 +3619,21 @@ void main(){
   function center(i, anim) { const el = items[Math.max(0, i)]; if (el) setY(el.offsetTop + el.offsetHeight / 2 - col.clientHeight * .4, anim); }
   function follow(force) {
     if (!cur || cur.estado !== 'sincronizada' || lyr.classList.contains('edit') || !times.length) return;
-    const i = lineAt(audio.currentTime + getOff() + .1);
-    if (i === active && !force) return;
+    const s = audio.currentTime + getOff() + .1, i = lineAt(s);
+    if (i === active && !force) return word(s);
     if (force) list.querySelectorAll('p.on').forEach(p => p.classList.remove('on'));
     else if (items[active]) items[active].classList.remove('on');
-    active = i; if (items[i]) items[i].classList.add('on');
+    active = i; wIdx = -2; if (items[i]) items[i].classList.add('on');
+    word(s);
     if (!manual) center(i, open && active !== -2 && !force ? true : open);
+  }
+  // palabra que suena dentro de la línea activa: búsqueda binaria; el DOM solo se toca al cambiar de palabra
+  function word(s) {
+    const w = wl[active]; if (!w) return;
+    let lo = 0, hi = w.t.length - 1, k = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (w.t[m] <= s) { k = m; lo = m + 1; } else hi = m - 1; }
+    if (k === wIdx) return; wIdx = k;
+    w.el.forEach((sp, j) => { sp.classList.toggle('w-ya', j < k); sp.classList.toggle('w-on', j === k); });
   }
   function loop() { follow(false); raf = open ? requestAnimationFrame(loop) : 0; }
   audio.addEventListener('seeked', () => { setManual(false); follow(true); });
@@ -3641,7 +3677,7 @@ void main(){
     if (!song) return;
     const r = await Lx.guardarLetraManual(song, ta.value);
     if (r.estado === 'sin-letra') { await Lx.borrarLetraManual(song); cur = await Lx.obtenerLetra(song, { forzar: true }); } else cur = r;
-    ta.blur(); render(cur); toast(r.estado === 'sin-letra' ? 'Letra borrada' : 'Letra guardada');
+    ta.blur(); render(cur); verso(); toast(r.estado === 'sin-letra' ? 'Letra borrada' : 'Letra guardada');
   });
   $('lyrCancel').addEventListener('click', () => { ta.blur(); render(cur || { estado: 'sin-letra' }); });
 
@@ -3660,10 +3696,10 @@ void main(){
     open = v; document.body.classList.toggle('lyr-on', v); lyr.setAttribute('aria-hidden', String(!v));
     $('optLyr').classList.toggle('on', v); closeLM(); clearTimeout(partsT); clearTimeout(oleoT);
     if (v) {
-      localStorage.setItem(LYR_SEEN, '1'); setManual(false); active = -2; Oleo.start();
+      localStorage.setItem(LYR_SEEN, '1'); setManual(false); active = -2; Oleo.start(); pedirLock();
       requestAnimationFrame(() => { follow(true); if (!raf) raf = requestAnimationFrame(loop); });
       partsT = setTimeout(() => { partsPaused = true; if (open) document.body.classList.add('lyr-full'); }, 620);
-    } else { document.body.classList.remove('lyr-full'); partsPaused = false; oleoT = setTimeout(Oleo.stop, 400); ta.blur(); lyr.classList.remove('edit'); setManual(false); }
+    } else { soltarLock(); document.body.classList.remove('lyr-full'); partsPaused = false; oleoT = setTimeout(Oleo.stop, 400); ta.blur(); lyr.classList.remove('edit'); setManual(false); }
   }
   $('optLyr').addEventListener('click', () => { closeMenu(); setOpen(!open); });
   $('lyrClose').addEventListener('click', () => setOpen(false));
@@ -3702,6 +3738,103 @@ void main(){
     paintFav(); toast(on ? 'Añadida a Favoritos' : 'Quitada de Favoritos');
   });
   menubtn.addEventListener('click', paintFav);
+
+  /* ---------- palabra por palabra: LRC "mejorado" [00:01.00]<00:01.00>Pala <00:01.60>bra ----------
+     Se lee del texto crudo (r.lrc) al pintar; lo guardado no cambia y parsearLRC ya quita las marcas <..> del texto de la línea.
+     Devuelve, por cada línea de L (mismo orden), los trozos [{t, w}] o null; si algo no cuadra con L, null y se ve normal. */
+  function palabras(lrc, L) {
+    if (!lrc || !L || !/<\d+:\d+(?:\.\d+)?>/.test(lrc)) return null;
+    const out = []; let desf = 0;
+    for (const cruda of lrc.split(/\r?\n/)) {
+      const off = cruda.match(/^\[offset:\s*([+-]?\d+)\]/i);
+      if (off) { desf = parseInt(off[1], 10) / 1000; continue; }
+      const marcas = [...cruda.matchAll(/\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g)];
+      if (!marcas.length) continue;
+      const cuerpo = cruda.replace(/\[[^\]]*\]/g, ''), segs = [];
+      let last = 0, tw = null;
+      for (const m of cuerpo.matchAll(/<(\d+):(\d+(?:\.\d+)?)>/g)) {
+        if (m.index > last) segs.push({ t: tw, w: cuerpo.slice(last, m.index) });
+        tw = parseInt(m[1], 10) * 60 + parseFloat(m[2]); last = m.index + m[0].length;
+      }
+      if (last < cuerpo.length) segs.push({ t: tw, w: cuerpo.slice(last) });
+      if (segs.length) { segs[0].w = segs[0].w.replace(/^\s+/, ''); segs[segs.length - 1].w = segs[segs.length - 1].w.replace(/\s+$/, ''); }
+      const ss = segs.filter(x => x.w), texto = ss.map(x => x.w).join('');
+      const t1 = parseInt(marcas[0][1], 10) * 60 + parseFloat(marcas[0][2].replace(':', '.'));
+      for (const m of marcas) {   // una línea con varias marcas (estribillo repetido): las palabras se corren lo mismo que la línea
+        const tl = parseInt(m[1], 10) * 60 + parseFloat(m[2].replace(':', '.')), d = tl - t1;
+        const pal = ss.some(x => x.t != null) ? ss.map(x => ({ w: x.w, t: Math.max(0, (x.t == null ? tl : x.t + d) + desf) })) : null;
+        out.push({ t: Math.max(0, tl + desf), texto, pal });
+      }
+    }
+    out.sort((a, b) => a.t - b.t);
+    if (out.length !== L.length || out.some((x, i) => x.texto !== L[i].texto || x.t !== L[i].t)) return null;
+    return out.map(x => x.pal);
+  }
+
+  /* ---------- tamaño del texto (70 %–160 %, vista previa en vivo detrás del menú) ---------- */
+  const TAM_KEY = 'musica.v2.letraTam', TMIN = .7, TMAX = 1.6;
+  let tam = (() => { const v = parseFloat(localStorage.getItem(TAM_KEY)); return v >= TMIN && v <= TMAX ? v : 1; })();
+  function paintTam() {
+    lyr.style.setProperty('--lyr-k', String(tam));
+    $('lyrTamTxt').textContent = Math.round(tam * 100) + ' %';
+    $('lyrTamMenos').disabled = tam <= TMIN + 1e-6; $('lyrTamMas').disabled = tam >= TMAX - 1e-6; $('lyrTamRst').disabled = Math.abs(tam - 1) < 1e-6;
+  }
+  function setTam(v) {
+    tam = Math.round(Math.min(TMAX, Math.max(TMIN, v)) * 10) / 10;
+    try { localStorage.setItem(TAM_KEY, String(tam)); } catch (e) {}
+    paintTam(); if (cur && cur.estado === 'sincronizada' && !manual) center(active, false);
+  }
+  $('lyrTamMenos').addEventListener('click', () => setTam(tam - .1));
+  $('lyrTamMas').addEventListener('click', () => setTam(tam + .1));
+  $('lyrTamRst').addEventListener('click', () => setTam(1));
+  paintTam();
+
+  const onOff = (id, v) => { $(id).classList.toggle('on', v); $(id).setAttribute('aria-pressed', String(v)); $(id + 'Txt').textContent = v ? 'sí' : 'no'; };
+
+  /* ---------- pantalla encendida mientras la letra está abierta (Screen Wake Lock) ----------
+     El sistema suelta el bloqueo al cambiar de pestaña o apagar la pantalla: se vuelve a pedir al volver si la letra sigue abierta. */
+  const PANT_KEY = 'musica.v2.letraPantalla';
+  let pant = localStorage.getItem(PANT_KEY) === '1', lock = null, lockReq = false;
+  async function pedirLock() {
+    if (!pant || !open || document.hidden || lock || lockReq || !(navigator.wakeLock && navigator.wakeLock.request)) return;
+    lockReq = true;
+    try {
+      const l = await navigator.wakeLock.request('screen');
+      if (!open || !pant) { l.release().catch(() => {}); return; }   // se cerró mientras llegaba
+      lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; });
+    } catch (e) { console.warn('[letras] no se pudo mantener la pantalla encendida:', e && e.message); }
+    finally { lockReq = false; }
+  }
+  function soltarLock() { const l = lock; lock = null; if (l) l.release().catch(() => {}); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pedirLock(); });
+  $('lyrPant').addEventListener('click', () => {
+    pant = !pant; try { localStorage.setItem(PANT_KEY, pant ? '1' : '0'); } catch (e) {}
+    onOff('lyrPant', pant);
+    if (pant) { pedirLock(); toast(navigator.wakeLock ? 'La pantalla no se apagará mientras ves la letra' : 'Este navegador no deja mantener la pantalla encendida'); }
+    else { soltarLock(); toast('La pantalla se apagará como siempre'); }
+  });
+  onOff('lyrPant', pant);
+
+  /* ---------- verso actual en la notificación / pantalla de bloqueo (Media Session) ----------
+     SEGUNDO PLANO pregunta window.letrasVerso() al armar la metadata (también la que va a inicio dentro de la app).
+     Aquí solo se le avisa (window.mshSetMeta) cuando cambia el verso: una vez por línea, nunca por cuadro. */
+  const BLOQ_KEY = 'musica.v2.letraBloqueo';
+  let bloq = localStorage.getItem(BLOQ_KEY) === '1', vSent = '';
+  function versoAhora() {
+    if (!bloq || !cur || cur.estado !== 'sincronizada' || !cur.lineas || !cur.lineas.length) return '';
+    const i = Lx.lineaEn(cur, audio.currentTime + getOff() + .1), l = i >= 0 ? cur.lineas[i] : null;
+    return l && l.texto ? l.texto : '';
+  }
+  window.letrasVerso = () => (vSent = versoAhora());
+  function verso(force) { if (force || versoAhora() !== vSent) { if (typeof window.mshSetMeta === 'function') window.mshSetMeta(); else vSent = versoAhora(); } }
+  audio.addEventListener('timeupdate', () => verso());
+  audio.addEventListener('seeked', () => verso());
+  $('lyrBloq').addEventListener('click', () => {
+    bloq = !bloq; try { localStorage.setItem(BLOQ_KEY, bloq ? '1' : '0'); } catch (e) {}
+    onOff('lyrBloq', bloq); verso(true);
+    toast(bloq ? 'El verso que suena saldrá en la notificación' : 'La notificación vuelve a mostrar la canción');
+  });
+  onOff('lyrBloq', bloq);
 
   /* ---------- cada canción nueva ---------- */
   const prevInfo = onSongInfo;
@@ -4326,6 +4459,8 @@ addEventListener('load', paintEqName); paintEqName();
   const inFrame = window.parent !== window;
   const setMeta = () => {
     const m = { title: $('title').textContent || '', artist: $('artist').textContent || '', album: '', art: ($('coverImg').currentSrc || '') };
+    const v = m.title && typeof window.letrasVerso === 'function' ? window.letrasVerso() : '';   // opción "Letra en la pantalla de bloqueo"
+    if (v) { m.artist = m.title + (m.artist ? ' · ' + m.artist : ''); m.title = v; }
     if (inFrame) { try { parent.postMessage({ type: 'msh-media', meta: m, playing: !audio.paused }, '*'); } catch (e) {} }
     if (!('mediaSession' in navigator)) return;
     try {
@@ -4359,6 +4494,7 @@ addEventListener('load', paintEqName); paintEqName();
   if ('mediaSession' in navigator) for (const a of ['play', 'pause', 'nexttrack', 'previoustrack', 'seekto']) { try { navigator.mediaSession.setActionHandler(a, x => act(a, x)); } catch (e) {} }
   addEventListener('message', e => { if (e.source === parent && e.data && e.data.type === 'msh-media-act') act(e.data.action, e.data); });
   ['play', 'pause', 'loadedmetadata'].forEach(ev => audio.addEventListener(ev, setMeta));
+  window.mshSetMeta = setMeta;   // la vista de letras avisa cuando cambia el verso
   $('coverImg').addEventListener('load', setMeta);
   // al volver, el AudioContext puede haber quedado suspendido por el sistema: reanudarlo
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running' && !audio.paused) ac.resume().catch(() => {}); });
