@@ -487,12 +487,17 @@
    "visible" para Chrome y seguía dibujando las partículas a toda velocidad justo cuando el celular está armando esos menús:
    se trababa el teléfono y, de rebote, la música. Mientras la ventana no tiene el foco, todo el dibujo baja a ~4 cuadros por
    segundo (la música no depende de esto y sigue igual). Al volver, sigue normal. */
+/* Reproductor cerrado (el inicio lo avisa con 'msh-vista'): no se ve, así que no dibuja nada. Antes seguía con sus partículas 3D a
+   toda velocidad detrás del inicio mientras sonaba la música y le quitaba la GPU al carrusel. Los cuadros pedidos quedan en espera
+   (H) y salen todos juntos al volver a abrirlo; la música no depende de ellos (el fundido de volumen va con su propio temporizador). */
 (function () {
-  const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), T = new Map();
-  let q = false, n = 0;
-  const calc = () => { let f = true; try { f = top.document.hasFocus(); } catch (e) { try { f = document.hasFocus(); } catch (e2) {} } q = !f && !document.hidden; window.__quiet = q; };
-  window.requestAnimationFrame = cb => { if (!q) return raf(cb); const id = --n; T.set(id, setTimeout(() => { T.delete(id); raf(cb); }, 240)); return id; };
-  window.cancelAnimationFrame = id => { if (id < 0) { clearTimeout(T.get(id)); T.delete(id); } else caf(id); };
+  const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), T = new Map(), H = new Map();
+  let q = false, oc = false, n = 0;
+  const calc = () => { let f = true; try { f = top.document.hasFocus(); } catch (e) { try { f = document.hasFocus(); } catch (e2) {} } q = oc || (!f && !document.hidden); window.__quiet = q; window.__oculto = oc; };
+  window.requestAnimationFrame = cb => { if (oc) { const id = --n; H.set(id, cb); return id; } if (!q) return raf(cb); const id = --n; T.set(id, setTimeout(() => { T.delete(id); raf(cb); }, 240)); return id; };
+  window.cancelAnimationFrame = id => { if (id < 0) { clearTimeout(T.get(id)); T.delete(id); H.delete(id); } else caf(id); };
+  window.__vista = on => { const was = oc; oc = !on; calc(); if (was && !oc && H.size) { const l = [...H.values()]; H.clear(); for (const cb of l) raf(cb); } };
+  addEventListener('message', e => { if (e.source === window.parent && e.source !== window && e.data && e.data.type === 'msh-vista') window.__vista(!!e.data.on); });
   const later = () => setTimeout(calc, 80), ws = [window]; try { if (top !== window && top.document) ws.push(top); } catch (e) {}
   for (const w of ws) { w.addEventListener('blur', later, true); w.addEventListener('focus', later, true); }
   document.addEventListener('visibilitychange', later);
@@ -1422,7 +1427,7 @@ function stageTo(dx, mode, op) {   // mode: 'drag' (sigue al dedo) | 'out' (sale
 /* fundido corto del audio entre canciones (sin chasquido) */
 let volRaf = 0, baseVol = .8;   // baseVol: el volumen "de verdad"; los fundidos solo lo rozan
 function fadeVolume(to, ms) {
-  if (volRaf) { cancelAnimationFrame(volRaf); volRaf = 0; }   // un solo fundido a la vez
+  if (volRaf) { clearTimeout(volRaf); volRaf = 0; }   // un solo fundido a la vez
   const cl = v => Math.max(0, Math.min(1, v));
   if (document.hidden || !(ms > 0)) { audio.volume = cl(to); return Promise.resolve(); }
   return new Promise(res => {
@@ -1430,9 +1435,9 @@ function fadeVolume(to, ms) {
     const step = () => {
       const k = Math.min(1, (performance.now() - t0) / ms);
       audio.volume = cl(from + (to - from) * k);
-      if (k >= 1) { volRaf = 0; res(); } else volRaf = requestAnimationFrame(step);
+      if (k >= 1) { volRaf = 0; res(); } else volRaf = setTimeout(step, 16);
     };
-    volRaf = requestAnimationFrame(step);
+    volRaf = setTimeout(step, 16);   /* temporizador y no cuadros: el audio no depende de que se dibuje (con el reproductor cerrado no se dibuja) */
   });
 }
 let zd = null;
@@ -2604,7 +2609,7 @@ function vizFrame(t) {   // envoltorio: mide el tiempo de JS por frame y el inte
 /* si con la canción sonando el celular no llega a ~25 fps, baja solo un nivel más (y lo recuerda para la próxima vez) */
 const LM = { g: [], since: 0, good: 0 };
 function liteWatch(gap, t) {
-  if (!partsReady || document.hidden || audio.paused) { LM.g.length = 0; LM.since = t; return; }
+  if (!partsReady || document.hidden || audio.paused || window.__quiet) { LM.g.length = 0; LM.since = t; return; }   // en reposo los cuadros van lentos a propósito: no es que el celular no pueda
   if (t - LM.since < 3000) return;   // deja pasar el arranque de cada canción
   LM.g.push(gap); if (LM.g.length < 90) return;
   const med = LM.g.slice().sort((a, b) => a - b)[45]; LM.g.length = 0;
@@ -2964,7 +2969,7 @@ function onBeat() {   // equivalente a onBPMBeat() del tutorial
 }
 addEventListener('beat', onBeat);
 setInterval(() => {   // vigilante independiente de los beats: máximo ~8 s entre formas mientras suena
-  if (!partsReady || audio.paused || document.hidden) return;
+  if (!partsReady || audio.paused || document.hidden || window.__oculto) return;
   if (performance.now() - lastReset > 8000 / Math.min(vizSp(), 1.6)) resetMesh('sin cambio hace rato');
 }, 1000);
 // compatibilidad con el código anterior, por si algún botón los llama
