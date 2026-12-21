@@ -1016,7 +1016,7 @@ function bgTo(i,force){const v=bgImg(i);if(!v)return;const key=v.key;
   const now=performance.now(),bk=BK.get(artKey(i)),wait=Math.max(BGT?BGT.t0+BGD*.55-now:0,!force&&bk&&!bk.bm&&bk.t?bk.t+350-now:0);   /* si su fondo se está horneando, lo espera (máx. 0,35 s) en vez de pasar por el de respaldo */
   if(!force&&wait>0){BGW=i;clearTimeout(BGto);BGto=setTimeout(bgTick,wait+4);return}
   BGW=-1;if(BGZ>40){BGZ=1;BGL.filter(e=>e._on).sort((a,b)=>a.style.zIndex-b.style.zIndex).forEach(e=>e.style.zIndex=++BGZ)}
-  let el=BGL.find(e=>!e._on&&!e._cv===!v.cv);if(!el){el=document.createElement(v.cv?'canvas':'i');el.className='bg';el._cv=!!v.cv;stage.insertBefore(el,PT.cv);BGL.push(el)}
+  let el=BGL.find(e=>!e._on&&!e._cv===!v.cv);if(!el){el=document.createElement(v.cv?'canvas':'i');el.className='bg';el._cv=!!v.cv;if(v.cv)el.addEventListener('contextrestored',()=>{if(el._v)bgPaint(el,el._v)});stage.insertBefore(el,PT.cv);BGL.push(el)}
   el._on=1;if(v.cv){el._v=v;bgPaint(el,v)}else{el.className=v.cls;el.style.backgroundImage=v.img}el.style.zIndex=++BGZ;if(el._fa)el._fa.cancel();
   const L={el,k:i,key,t0:now},z=BGZ;BGT=L;
   el._fa=el.animate([{opacity:0},{opacity:1}],{duration:MOV.reduced()?300:BGD,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});

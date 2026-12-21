@@ -40,5 +40,9 @@ y probadas en Chromium, más lo complicado que se pueda hacer. Lo imposible qued
 - Fondos de álbum: lienzo de 160 px con la forma de la pantalla (arte horneado o tonos + sombra SH) que estira el compositor.
   Cambiar de fondo ya no repinta una capa de pantalla completa: rasterizado al arrastrar 133 → 61 trozos (la mitad era el fondo).
   Ojo: la regla global `canvas{transition:opacity .9s}` (del corazón) no debe alcanzar a estos lienzos.
+  Si el navegador pierde y recupera el contexto del lienzo (`contextrestored`), el fondo se vuelve a pintar.
+- Medido contra 8961fe2 (antes de esta ronda), arrastre en Cinematográfico, Chromium sin GPU a 412×915 dpr 2.625:
+  rasterizado 126-134 trozos / 90-106 ms → 61 / 19-30 ms; pasadas de dibujo 12.8 → 3.0 por cuadro (23 → 10 ms);
+  carTick por cuadro 1.56 al arrastrar y 2.48 al frenar → 1.00.
 - Verificado: 11 suites OK; gpu.test.js 25/25 (las pruebas nuevas fallan con el código anterior).
 - Sin verificar: fluidez real en el Redmi Note 14 4G (aquí Chromium dibuja sin GPU).
