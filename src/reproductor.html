@@ -330,6 +330,15 @@
   .sw.on { border-color: #fff; transform: scale(1.08); }
   .sw.on::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.35); }
   .ps .tgl { margin-top: 6px; }
+  .rs-bars { display: flex; align-items: flex-end; gap: 6px; height: 132px; margin: 4px 8px 0; padding: 0 2px; }
+  .rs-bars div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  .rs-bars b { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.72); margin-bottom: 3px; }
+  .rs-bars i { display: block; width: 100%; max-width: 34px; border-radius: 7px 7px 3px 3px; background: var(--accent); min-height: 3px; }
+  .rs-bars i.z { background: rgba(255,255,255,.14); }
+  .rs-bars span { margin-top: 5px; font-size: 10.5px; line-height: 1.2; text-align: center; color: rgba(255,255,255,.5); white-space: nowrap; }
+  .rs-stack { display: flex; height: 14px; margin: 2px 10px 6px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,.08); }
+  .rs-stack span { display: block; height: 100%; }
+  .rs-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; }
   .rs-empty { padding: 36px 16px; text-align: center; font-size: 14px; line-height: 1.6; color: rgba(255,255,255,.55); }
   .rs-hero { margin: 10px 8px 0; padding: 22px 18px; border-radius: 22px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--c1) 40%, transparent)); }
   .rs-hero b { display: block; font-size: 38px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; }
@@ -1586,6 +1595,7 @@ function parseID3(u8) {
     if (id === 'TIT2' || id === 'TT2') out.title = clean(decodeText(f.subarray(1), f[0]));
     else if (id === 'TPE1' || id === 'TP1') out.artist = clean(decodeText(f.subarray(1), f[0]));
     else if (id === 'TALB' || id === 'TAL') out.album = clean(decodeText(f.subarray(1), f[0]));
+    else if ((id === 'TCON' || id === 'TCO') && !out.genre) out.genre = clean(decodeText(f.subarray(1), f[0]));
     else if ((id === 'APIC' || id === 'PIC') && !out.picture) {
       const enc = f[0];
       let i, mime;
@@ -1626,6 +1636,7 @@ function parseFLAC(u8) {
         if (key === 'TITLE' && !out.title) out.title = val;
         if (key === 'ARTIST' && !out.artist) out.artist = val;
         if (key === 'ALBUM' && !out.album) out.album = val;
+        if (key === 'GENRE' && !out.genre) out.genre = val;
       }
     }
   }
@@ -1655,6 +1666,7 @@ function parseOgg(u8) {   // .opus / .ogg: comentarios Vorbis (OpusTags) y porta
     if (key === 'TITLE' && !out.title) out.title = val;
     else if (key === 'ARTIST' && !out.artist) out.artist = val;
     else if (key === 'ALBUM' && !out.album) out.album = val;
+    else if (key === 'GENRE' && !out.genre) out.genre = val;
     else if (key === 'METADATA_BLOCK_PICTURE' && !out.picture) try {
       const bin = atob(val), pic = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) pic[j] = bin.charCodeAt(j);
       const pv = new DataView(pic.buffer); let q = 4; const ml = pv.getUint32(q); q += 4;
@@ -1680,7 +1692,7 @@ function parseMP4(u8) {
       if (size < 8) break;
       const body = p + hdr, stop = Math.min(p + size, end);
       if (type in containers) walk(body + containers[type], stop);
-      else if (['covr', '©nam', '©ART', '©alb'].includes(type)) {
+      else if (['covr', '©nam', '©ART', '©alb', '©gen', 'gnre'].includes(type)) {
         // átomo 'data': 8 cabecera + 4 tipo + 4 locale
         const dsize = dv.getUint32(body), dtype = dv.getUint32(body + 8);
         const payload = u8.subarray(body + 16, body + dsize);
@@ -1688,6 +1700,8 @@ function parseMP4(u8) {
         if (type === '©nam') out.title = new TextDecoder().decode(payload);
         if (type === '©ART') out.artist = new TextDecoder().decode(payload);
         if (type === '©alb') out.album = new TextDecoder().decode(payload);
+        if (type === '©gen' && !out.genre) out.genre = new TextDecoder().decode(payload);
+        if (type === 'gnre' && !out.genre && payload.length >= 2) out.genre = '(' + (((payload[0] << 8) | payload[1]) - 1) + ')';   // número ID3v1 + 1
       }
       p += size;
     }
@@ -1699,9 +1713,23 @@ function parseMP4(u8) {
 function readTags(buf) {
   const u8 = new Uint8Array(buf);
   for (const fn of [parseID3, parseFLAC, parseOgg, parseMP4]) {
-    try { const r = fn(u8); if (r.title || r.artist || r.album || r.picture) return r; } catch (e) { console.warn(e); }
+    try { const r = fn(u8); if (r.title || r.artist || r.album || r.picture || r.genre) return r; } catch (e) { console.warn(e); }
   }
   return {};
+}
+
+/* Género: ID3v1 (lista básica) y normalización de lo que traen las etiquetas.
+   Reglas: "(17)" y "17" -> Rock; "(17)Rock" -> Rock; "(RX)", "(CR)" -> sin género.
+   Varios valores separados por nulo (ID3v2.4) o por ";" -> se usa el PRIMERO (el principal).
+   "/" NO separa: "Hip-Hop/Rap" es un solo género, como en Apple Music. */
+const ID3_GEN = ['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','Alternative Rock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychedelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock'];
+function normGenre(raw) {
+  let g = String(raw == null ? '' : raw).split(/[\0;]/).map(x => x.trim()).find(x => x) || '';
+  let m;
+  if ((m = g.match(/^\((\d{1,3})\)\s*(.*)$/))) g = m[2].trim() || ID3_GEN[+m[1]] || '';
+  else if (/^\d{1,3}$/.test(g)) g = ID3_GEN[+g] || '';
+  else if (/^\((RX|CR)\)/i.test(g)) g = '';
+  return g.slice(0, 40);
 }
 
 /* ================= Cargar archivos ================= */
@@ -1716,7 +1744,7 @@ function setCoverBlob(blob) {
   applyCover(coverUrl);
 }
 
-let loadTok = 0, curCov = '';   // de dónde salió la carátula que se ve: 'tag' | 'alb' | 'art' | 'gen'
+let loadTok = 0, curCov = '', curInfo = {};   // curInfo: género/calidad de la canción que suena, para Tu resumen   // de dónde salió la carátula que se ve: 'tag' | 'alb' | 'art' | 'gen'
 /* === CARATULAS === carátula generada (último recurso): degradado con el tono del artista y su inicial; de ella salen los colores */
 function genCover(artist, title) {
   const s = normTxt(artist || title || '?'); let h = 0, h2 = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
@@ -1739,6 +1767,7 @@ async function headOf(file) {   // solo el principio del archivo: ahí están la
 const needsDeep = (tags, file) => !tags.title && !tags.picture && file.size > (4 << 20) && /\.(m4a|mp4|m4v|mov|aac)$/i.test(file.name);
 async function loadSong(file, meta, pre) {
   const tok = ++loadTok, m = meta || {}, base = file.name.replace(/\.[^.]+$/, '');
+  curInfo = { tok };
   if (currentUrl) URL.revokeObjectURL(currentUrl);
   currentUrl = URL.createObjectURL(file);
   posStart(m.p || (file.name + '|' + file.size));
@@ -1775,6 +1804,8 @@ function cleanTA(title,artist){
 /* Calidad del archivo (como las etiquetas de Apple Music y Amazon): sin pérdida, alta, media o baja. */
 const qEff={MP3:1,AAC:1.35,OGG:1.3,OPUS:1.8};   /* a igual kbps, AAC y Opus suenan mejor que MP3: AAC 256 ≈ MP3 320 */
 const qTier=q=>{if(!q)return 'nd';if(q.l)return 'sinp';if(!q.kb)return 'nd';const e=q.kb*(qEff[q.c]||1);return e>=250?'alta':e>=155?'media':'baja'};
+/* Clase de calidad para Tu resumen: hires = sin pérdida con >16 bits o >48 kHz; cd = sin pérdida normal (si no se sabe la profundidad, también); lossy = MP3/AAC/Opus/OGG; otro formato desconocido = null */
+const qClass=q=>!q?null:q.l?(((q.b||0)>16||(q.sr||0)>48000)?'hires':'cd'):['MP3','AAC','OGG','OPUS'].includes(q.c)?'lossy':null;
 const qKHz=sr=>(Math.round(sr/100)/10).toString().replace('.',',')+' kHz';
 const qLabel=q=>{if(!q)return '';if(q.l){const hi=(q.b||0)>16||(q.sr||0)>48000;return (hi?'Alta resolución':'Sin pérdida')+' · '+q.c+(q.b?' '+q.b+' bit':'')+(q.sr?' / '+qKHz(q.sr):'')}
   return q.c+(q.kb?' · '+(q.vbr?'~':'')+q.kb+' kbps':'')};
@@ -1807,6 +1838,7 @@ async function paintQual(file, m) {
     if (!q.l && !q.kb && isFinite(audio.duration) && audio.duration > 1) q.kb = Math.round(file.size * 8 / audio.duration / 1000);
     if (q.c === 'AAC' && q.kb > 500) { q.c = 'ALAC'; q.l = 1; q.kb = 0; }   // AAC nunca pasa de ~320 kbps: si pesa tanto, es Apple Lossless
     el.textContent = qLabel(q); el.className = 'qual ' + qTier(q);
+    if (curInfo.tok === loadTok) { const c = qClass(q); if (c) curInfo.q = c; if (q.c) curInfo.f = q.c; }
   };
   const bad = () => { if (my !== qTok) return; const m4a = /\.(m4a|mp4|alac)$/i.test(file.name || ''); el.textContent = m4a ? 'No compatible · pasar a FLAC' : 'No compatible'; el.className = 'qual baja'; };
   if (audio.error) return bad();
@@ -1823,6 +1855,7 @@ audio.addEventListener('error', () => {
   const el = $('qual'); if (el && m4a) { el.textContent = 'No compatible · pasar a FLAC'; el.className = 'qual baja'; }
 });
 function paintTags(tags, m, base, fname) {
+  if (tags && tags.genre && curInfo.tok === loadTok) { const g = normGenre(tags.genre); if (g) curInfo.g = g; }
   const cl = m.t ? { t: m.t, a: m.a || '' } : cleanTA(tags.title || base, tags.artist || '');   // de Tu música ya viene limpio; un archivo suelto se limpia aquí
   $('title').textContent = cl.t || base;
   $('artist').textContent = cl.a || 'Artista desconocido';
@@ -3887,44 +3920,106 @@ verApply();
 const ST_KEY = 'musica.escuchas';
 const ST = (() => { try { const o = JSON.parse(localStorage.getItem(ST_KEY) || 'null'); if (o && o.t && o.d) { if (!Array.isArray(o.h) || o.h.length !== 24) o.h = Array(24).fill(0); return o; } } catch (e) {} return { v: 1, t: {}, d: {}, h: Array(24).fill(0) }; })();
 const ymd = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+/* Datos nuevos de Tu resumen, en OTRA clave para no tocar el formato de 'musica.escuchas' (que la app original reescribe completo):
+   { v:1, s:{ clave de canción: {g:género, q:'hires'|'cd'|'lossy', f:formato} }, d:{ 'YYYY-MM-DD': { clave: segundos } }, p:{ 'YYYY-MM-DD': { clave: escuchas } } }
+   La clave de canción es la misma que usa ST.t. Solo hay datos desde que existe esta versión. */
+const INF_KEY = 'musica.v2.escuchasInfo';
+const INF = (() => { try { const o = JSON.parse(localStorage.getItem(INF_KEY) || 'null'); if (o && typeof o === 'object') return { v: 1, s: o.s || {}, d: o.d || {}, p: o.p || {} }; } catch (e) {} return { v: 1, s: {}, d: {}, p: {} }; })();
+function infoTick(cur, day, dt) {
+  if (curInfo.tok === cur.tok) { const o = INF.s[cur.k] || (INF.s[cur.k] = {}); for (const c of ['g', 'q', 'f']) if (curInfo[c] && o[c] !== curInfo[c]) o[c] = curInfo[c]; }
+  const dd = INF.d[day] || (INF.d[day] = {}); dd[cur.k] = Math.round(((dd[cur.k] || 0) + dt) * 100) / 100;
+}
+function infoPlay(k, day) { const pp = INF.p[day] || (INF.p[day] = {}); pp[k] = (pp[k] || 0) + 1; }
+function infoSave() { try { localStorage.setItem(INF_KEY, JSON.stringify(INF)); } catch (e) {} }
 let stCur = null, stLastT = 0, stDirty = false;
-function stBegin() { const it = queue[qi], k = keyOf(it); stCur = (!k || k === 'demo') ? null : { k, acc: 0, counted: false }; stLastT = audio.currentTime || 0; }
+function stBegin() { const it = queue[qi], k = keyOf(it); stCur = (!k || k === 'demo') ? null : { k, acc: 0, counted: false, tok: loadTok }; stLastT = audio.currentTime || 0; }
 function stTick() {
   const t = audio.currentTime, dt = t - stLastT; stLastT = t;
   if (!stCur || audio.paused || seeking || !(dt > 0 && dt < 2)) return;
   const e = ST.t[stCur.k] || (ST.t[stCur.k] = { n: 0, s: 0, first: Date.now() }), m = (queue[qi] && queue[qi].meta) || {};
   e.s += dt; stCur.acc += dt; e.last = Date.now(); e.ti = $('title').textContent; e.ar = $('artist').textContent; if (m.al) e.al = m.al;
-  const day = ymd(); ST.d[day] = (ST.d[day] || 0) + dt; ST.h[new Date().getHours()] += dt;
+  const day = ymd(); ST.d[day] = (ST.d[day] || 0) + dt; ST.h[new Date().getHours()] += dt; infoTick(stCur, day, dt);
   if (!stCur.counted && stCur.acc >= Math.min(30, (isFinite(audio.duration) ? audio.duration : 60) * .5)) {
-    stCur.counted = true; e.n++; const mo = day.slice(0, 7); e.m = e.m || {}; e.m[mo] = (e.m[mo] || 0) + 1; stSave(true);
+    stCur.counted = true; e.n++; const mo = day.slice(0, 7); e.m = e.m || {}; e.m[mo] = (e.m[mo] || 0) + 1; infoPlay(stCur.k, day); stSave(true);
   }
   stDirty = true;
 }
-function stSave(force) { if (!stDirty && !force) return; stDirty = false; try { localStorage.setItem(ST_KEY, JSON.stringify(ST)); } catch (e) {} }
+function stSave(force) { if (!stDirty && !force) return; stDirty = false; try { localStorage.setItem(ST_KEY, JSON.stringify(ST)); } catch (e) {} infoSave(); }
 audio.addEventListener('loadstart', stBegin);
 audio.addEventListener('timeupdate', stTick);
 audio.addEventListener('pause', () => stSave());
 addEventListener('pagehide', () => stSave()); document.addEventListener('visibilitychange', () => { if (document.hidden) stSave(); });
 setInterval(stSave, 15000);
 
-const RS = { per: 'mes' };
+const RS = { per: '7d' };
 const horaTxt = h => h === 0 ? 'a la medianoche' : h === 12 ? 'al mediodía' : 'a las ' + (h % 12) + (h < 6 ? ' de la madrugada' : h < 12 ? ' de la mañana' : h < 19 ? ' de la tarde' : ' de la noche');
 const durTxt = s => { if (s < 60) return 'menos de 1 min'; const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? h + ' h' + (m ? ' ' + m + ' min' : '') : m + ' min'; };
+const RS_PER = [['7d', '7 días'], ['30d', '30 días'], ['ano', 'Este año'], ['todo', 'Siempre']];
+const RS_GCOL = ['#ff7a7a', '#ffb347', '#f4e04d', '#6fdc8c', '#4fc3f7', '#b388ff'], RS_OTROS = '#8a8f98';
+const RS_QCOL = { hires: '#ffd166', cd: '#4fc3f7', lossy: '#9aa0a6' }, RS_QNAME = { hires: 'Hi-Res', cd: 'Sin pérdida (CD)', lossy: 'Con pérdida' };
+const rsFmt = c => ({ AAC: 'AAC/M4A', OPUS: 'Opus' })[c] || c;
+const rsDow = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const rsMin = s => s <= 0 ? '0 min' : s < 60 ? '<1 min' : Math.round(s / 60) + ' min';
+function rsPct(vals) {   // enteros que suman 100 (mayor resto)
+  const t = vals.reduce((a, b) => a + b, 0); if (!(t > 0)) return vals.map(() => 0);
+  const raw = vals.map(v => v / t * 100), fl = raw.map(Math.floor); let left = 100 - fl.reduce((a, b) => a + b, 0);
+  raw.map((r, i) => [r - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { fl[i]++; left--; } });
+  return fl;
+}
+function rsRange(per) {   // devuelve { inR(día), dias: lista de días (7d/30d) }
+  const hoy = new Date(), yr = ymd(hoy).slice(0, 4);
+  if (per === '7d' || per === '30d') { const n = per === '7d' ? 7 : 30, dias = []; for (let i = n - 1; i >= 0; i--) { const d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - i); dias.push(ymd(d)); } const set = new Set(dias); return { inR: k => set.has(k), dias }; }
+  return { inR: per === 'ano' ? k => k.startsWith(yr) : () => true, dias: null };
+}
+function rsBars(R) {   // minutos por día: últimos 7 días del periodo (o, en año/siempre, los 7 días con escucha más recientes)
+  let ds = R.dias ? R.dias.slice(-7) : Object.keys(ST.d).filter(k => R.inR(k) && ST.d[k] > 0).sort().slice(-7);
+  if (!ds.length) return '';
+  const v = ds.map(k => ST.d[k] || 0), mx = Math.max(...v, 1);
+  return '<div class="eqh">Días recientes · minutos por día</div><div class="rs-bars">' + ds.map((k, i) => {
+    const m = v[i] / 60, d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
+    return '<div><b>' + (m >= 1 ? Math.round(m) : v[i] > 0 ? '<1' : '0') + '</b><i class="' + (v[i] > 0 ? '' : 'z') + '" style="height:' + (v[i] > 0 ? Math.max(3, Math.round(v[i] / mx * 84)) : 3) + 'px"></i><span>' + rsDow[d.getDay()] + '<br>' + d.getDate() + '</span></div>';
+  }).join('') + '</div>';
+}
+function rsInfo(R) {   // agrega géneros, calidad y formatos solo de canciones con dato conocido
+  const g = new Map(), q = { hires: 0, cd: 0, lossy: 0 }, f = new Map(); let tot = 0, gk = 0, qk = 0, fk = 0;
+  for (const [day, o] of Object.entries(INF.d)) { if (!R.inR(day)) continue;
+    for (const [k, sec] of Object.entries(o)) { tot += sec; const s = INF.s[k] || {};
+      if (s.g) { gk += sec; const key = s.g.toLowerCase(), x = g.get(key) || { n: s.g, s: 0 }; x.s += sec; g.set(key, x); }
+      if (s.q && q[s.q] !== undefined) { qk += sec; q[s.q] += sec; }
+      if (s.f) { fk += sec; f.set(s.f, (f.get(s.f) || 0) + sec); } } }
+  return { g: [...g.values()].sort((a, b) => b.s - a.s), q, f: [...f].sort((a, b) => b[1] - a[1]), tot, gk, qk, fk };
+}
+function rsSection(items, empty) {   // items: [{n, s, c}] -> barra apilada + lista con minutos y %
+  const tot = items.reduce((a, x) => a + x.s, 0); if (!(tot > 0)) return '<div class="ps-note" style="padding-top:2px">' + empty + '</div>';
+  const pc = rsPct(items.map(x => x.s));
+  return '<div class="rs-stack">' + items.filter(x => x.s > 0).map(x => '<span style="width:' + (x.s / tot * 100) + '%;background:' + x.c + '"></span>').join('') + '</div>' +
+    items.map((x, i) => '<div class="rs-row"><i><u class="rs-dot" style="background:' + x.c + '"></u></i><div><b>' + esc(x.n) + '</b></div><em>' + rsMin(x.s) + ' · ' + pc[i] + '%</em></div>').join('');
+}
 function renderResumen() {
-  const mo = ymd().slice(0, 7), yr = mo.slice(0, 4), inPer = k => RS.per === 'todo' || (RS.per === 'mes' ? k.startsWith(mo) : k.startsWith(yr));
-  const plays = e => RS.per === 'todo' ? e.n : Object.entries(e.m || {}).filter(([k]) => inPer(k)).reduce((a, [, v]) => a + v, 0);
-  const secs = Object.entries(ST.d).filter(([k]) => inPer(k)).reduce((a, [, v]) => a + v, 0), dias = Object.keys(ST.d).filter(inPer).length;
-  const songs = Object.values(ST.t).map(e => ({ e, p: plays(e) })).filter(x => x.p > 0).sort((a, b) => b.p - a.p || (b.e.last || 0) - (a.e.last || 0));
+  const R = rsRange(RS.per), yr = ymd().slice(0, 4), per = RS.per;
+  const pc = {}; if (per === '7d' || per === '30d') for (const [day, o] of Object.entries(INF.p)) if (R.inR(day)) for (const [k, n] of Object.entries(o)) pc[k] = (pc[k] || 0) + n;
+  const plays = (e, k) => per === 'todo' ? e.n : per === 'ano' ? Object.entries(e.m || {}).filter(([m]) => m.startsWith(yr)).reduce((a, [, v]) => a + v, 0) : (pc[k] || 0);
+  const secs = Object.entries(ST.d).filter(([k]) => R.inR(k)).reduce((a, [, v]) => a + v, 0), dias = Object.keys(ST.d).filter(R.inR).length;
+  const songs = Object.entries(ST.t).map(([k, e]) => ({ e, p: plays(e, k) })).filter(x => x.p > 0).sort((a, b) => b.p - a.p || (b.e.last || 0) - (a.e.last || 0));
   const arts = new Map(); for (const x of songs) { const a = x.e.ar && x.e.ar !== 'Artista desconocido' ? x.e.ar : ''; if (a) arts.set(a, (arts.get(a) || 0) + x.p); }
   const topA = [...arts].sort((a, b) => b[1] - a[1]).slice(0, 5), hMax = Math.max(...ST.h), hFav = ST.h.indexOf(hMax);
-  const per = [['mes', 'Este mes'], ['ano', 'Este año'], ['todo', 'Siempre']].map(([k, l]) => '<button class="eqp' + (RS.per === k ? ' on' : '') + '" data-per="' + k + '">' + l + '</button>').join('');
-  const top = songs[0];
-  $('psB').innerHTML = '<div class="eqg">' + per + '</div>' + (!songs.length
+  const pbtn = RS_PER.map(([k, l]) => '<button class="eqp' + (per === k ? ' on' : '') + '" data-per="' + k + '">' + l + '</button>').join('');
+  const top = songs[0], I = rsInfo(R);
+  const gl = I.g.slice(0, 6).map((x, i) => ({ n: x.n, s: x.s, c: RS_GCOL[i] })), resto = I.g.slice(6).reduce((a, x) => a + x.s, 0); if (resto > 0) gl.push({ n: 'Otros', s: resto, c: RS_OTROS });
+  const ql = ['hires', 'cd', 'lossy'].map(k => ({ n: RS_QNAME[k], s: I.q[k], c: RS_QCOL[k] })), fm = I.f[0];
+  const notaDatos = I.tot > 0 ? '<div class="ps-note">Los porcentajes se calculan solo sobre las canciones cuyo género o calidad se conoce (' + rsMin(I.gk) + ' con género y ' + rsMin(I.qk) + ' con calidad, de ' + rsMin(I.tot) + ' registrados).</div>' : '';
+  $('psB').innerHTML = '<div class="eqg">' + pbtn + '</div>' + (!songs.length && !(secs > 0)
     ? '<div class="rs-empty">Todavía no hay escuchas en este tiempo.<br>Una canción cuenta cuando pasa de 30 segundos.</div>'
-    : '<div class="rs-hero"><b>' + durTxt(secs) + '</b><span>escuchando música · ' + songs.length + (songs.length === 1 ? ' canción distinta · ' : ' canciones distintas · ') + dias + (dias === 1 ? ' día' : ' días') + '</span></div>' +
-      '<div class="rs-one"><small>Tu canción</small><b>' + esc(top.e.ti || '') + '</b><span>' + esc(top.e.ar || '') + ' · ' + top.p + (top.p === 1 ? ' vez' : ' veces') + '</span></div>' +
-      '<div class="eqh">Tus canciones</div>' + songs.slice(0, 10).map((x, i) => '<div class="rs-row"><i>' + (i + 1) + '</i><div><b>' + esc(x.e.ti || '') + '</b><span>' + esc(x.e.ar || '') + '</span></div><em>' + x.p + '</em></div>').join('') +
+    : '<div class="rs-hero"><b>' + durTxt(secs) + '</b><span>escuchando música · ' + (songs.length ? songs.length + (songs.length === 1 ? ' canción distinta · ' : ' canciones distintas · ') : '') + dias + (dias === 1 ? ' día' : ' días') + '</span></div>' +
+      rsBars(R) +
+      (top ? '<div class="rs-one"><small>Tu canción</small><b>' + esc(top.e.ti || '') + '</b><span>' + esc(top.e.ar || '') + ' · ' + top.p + (top.p === 1 ? ' vez' : ' veces') + '</span></div>' +
+      '<div class="eqh">Tus canciones</div>' + songs.slice(0, 10).map((x, i) => '<div class="rs-row"><i>' + (i + 1) + '</i><div><b>' + esc(x.e.ti || '') + '</b><span>' + esc(x.e.ar || '') + '</span></div><em>' + x.p + '</em></div>').join('') : '') +
       (topA.length ? '<div class="eqh">Tus artistas</div>' + topA.map(([a, n], i) => '<div class="rs-row"><i>' + (i + 1) + '</i><div><b>' + esc(a) + '</b></div><em>' + n + '</em></div>').join('') : '') +
+      '<div class="eqh">Géneros</div>' + rsSection(gl, 'Aún no hay géneros en este tiempo. Se leen de las etiquetas de las canciones que escuches desde ahora.') +
+      '<div class="eqh">Calidad de sonido</div>' + (I.qk > 0 ? rsSection(ql, '') + (fm ? '<div class="rs-one"><small>Formato más escuchado</small><b>' + esc(rsFmt(fm[0])) + '</b><span>' + rsMin(fm[1]) + ' · ' + rsPct(I.f.map(x => x[1]))[0] + '%</span></div>' : '')
+        : '<div class="ps-note" style="padding-top:2px">Aún no hay datos de calidad en este tiempo. Se guardan de las canciones que escuches desde ahora.</div>') +
+      notaDatos +
+      ((per === '7d' || per === '30d') ? '<div class="ps-note">Las canciones y artistas de 7 y 30 días se cuentan desde esta versión; el tiempo total sí incluye lo anterior.</div>' : '') +
       (hMax > 600 ? '<div class="ps-note">Escuchas más ' + horaTxt(hFav) + '.</div>' : ''));
 }
 $('optRes').addEventListener('click', () => { stSave(true); PS.open('resumen', 'Tu resumen', renderResumen); });
