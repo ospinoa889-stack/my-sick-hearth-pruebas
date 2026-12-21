@@ -29,3 +29,11 @@ y probadas en Chromium, más lo complicado que se pueda hacer. Lo imposible qued
 - Descargas desde Apple Music / Amazon / Spotify / SoundCloud: no (saltarse la protección anticopia; además imposible desde una página web).
 - Traducción de letras: requiere un servicio externo con clave → pendiente de decidir.
 - NAS / WebDAV: solo si hay servidor; choca con CORS desde una página web → pendiente.
+
+## Fluidez del carrusel (dic 2026)
+- Reproductor cerrado: no dibuja (0 cuadros, 0 WebGL) y la música sigue; desenfoques escondidos y reflejo sin
+  `-webkit-box-reflect`: pasadas de GPU por cuadro al arrastrar 8 → 3 (equilibrado) y 12,8 → 3 (cinematográfico).
+- Fotos de muestra (1080×1920): la cara de la tarjeta usa una copia recortada del tamaño en que se ve (720 px en el
+  Redmi); el fondo sigue con la foto entera y se decodifica antes de llegar al centro. Carátulas preparadas ±6 (antes ±4).
+- Verificado: 11 suites OK; gpu.test.js 21/21 (las 2 pruebas nuevas fallan si se rompe el recorte o la precarga).
+- Sin verificar: fluidez real en el Redmi Note 14 4G (aquí Chromium dibuja sin GPU).

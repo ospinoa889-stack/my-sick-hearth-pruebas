@@ -4,7 +4,7 @@
    - La música de Drive vive en otra caché ('msh-drive-v1') que maneja la propia app: aquí no se toca.
    - Estrategia: responde al instante con lo guardado y, por detrás, baja la versión nueva.
      Por eso un cambio publicado se ve la SEGUNDA vez que abres la app. */
-const CACHE = 'msh-pruebas-4cb6c473c0';
+const CACHE = 'msh-pruebas-46d652c167';
 const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

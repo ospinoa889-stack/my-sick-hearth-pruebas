@@ -4,6 +4,8 @@
 //  - capas escondidas con desenfoque en vivo (aviso, voz, carga, mini) no cuentan: pasadas de GPU por cuadro al arrastrar ≤ 4,5
 //    en equilibrado y en cinematográfico (antes 8 y 13)
 //  - cinematográfico: sin -webkit-box-reflect; el reflejo es una tira (.rfw) que se oscurece con su tarjeta
+//  - fotos de muestra: la cara usa una copia del tamaño de la tarjeta (se ve igual que la foto entera); el fondo usa la foto entera y
+//    se decodifica antes de llegar al centro; carátulas puestas de −6 a +6, también en las tarjetas ocultas
 // Uso: node tests/gpu.test.js   (desde la raíz del proyecto). Sale con 1 si algo falla.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -87,6 +89,39 @@ const fakeLib = (p, n) => p.evaluate(async n => {
     ok(`sin -webkit-box-reflect (${rf.any ? 'queda alguno' : 'ninguno'})`, !rf.any);
     if (efx === 'cine') ok(`reflejo: tira visible con la carátula (${rf.bg}…), centro ${rf.oc.toFixed(3)} y lateral más oscura ${rf.ol.toFixed(3)}`, rf.vc && /url\(/.test(rf.bg) && rf.oc > .18 && rf.ol < rf.oc);
     else ok('reflejo apagado fuera de cinematográfico', !rf.vc);
+    ok(`sin errores de JS ${errs.slice(0, 3).join(' | ')}`, !errs.length);
+    await ctx.close();
+  }
+
+  // 3) fotos de muestra: la cara usa una copia del tamaño de la tarjeta, idéntica a la vista; el fondo usa la foto entera.
+  //    Carátulas preparadas ±6 (las ocultas no cuestan); la foto del fondo se decodifica antes de llegar al centro.
+  {
+    console.log('\n— fotos de muestra y carátulas');
+    const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625 });
+    const { p, errs } = await boot(ctx, 'cine'); const cdp = await ctx.newCDPSession(p);
+    await p.waitForFunction(() => Object.keys(PHC.u).length === Object.keys(IMG).length, null, { timeout: 20000 }).catch(() => {});
+    const st = await p.evaluate(async () => { const S = Math.min(1080, Math.ceil(CAR.cw * devicePixelRatio / 16) * 16), out = [];
+      for (const [k, u] of Object.entries(PHC.u)) { const im = new Image(); im.src = u; await im.decode(); out.push([k, im.naturalWidth, im.naturalHeight]) }
+      const ph = ALB.map((a, i) => a.img && !a.real && !a.lib ? i : -1).filter(i => i >= 0);
+      return { S, PS: PHC.S, n: Object.keys(IMG).length, out, warm: [...PHW.keys()], ck: CAR.ck, ph, near: ph.filter(i => Math.abs(i - CAR.ck) <= 2).map(i => ALB[i].img) } });
+    ok(`copias de las ${st.n} fotos listas, ${st.S}×${st.S} px (tarjeta ${st.S} px reales; la foto es 1080×1920): ${st.out.map(x => x[0] + ' ' + x[1] + '×' + x[2]).join(', ')}`,
+      st.out.length === st.n && st.PS === st.S && st.out.every(x => x[1] === st.S && x[2] === st.S));
+    ok(`la foto entera del fondo se decodifica antes de llegar: ${st.warm.join(', ')} (centro ${st.ck})`, st.near.length > 0 && st.near.every(k => st.warm.includes(k)));
+    // la cara con la copia se ve igual que con la foto entera (mismo encuadre: cover al 50 % / 26 %)
+    for (const j of [st.ph[0], st.ph[3]]) {
+      await p.evaluate(j => { setI(j, true); document.getElementById('cpt').style.visibility = 'hidden' }, j); await sleep(1200);
+      const r = await p.evaluate(j => { const b = rail.children[j].querySelector('.face').getBoundingClientRect(); return { x: b.x + 10, y: b.y + 10, width: b.width - 20, height: b.height - 20, bg: getComputedStyle(rail.children[j].querySelector('.face')).backgroundImage.slice(0, 9) } }, j);
+      const shot = async () => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 } })).data;
+      const con = await shot(); await p.evaluate(() => { PHC.st.disabled = true }); await sleep(900); const sin = await shot(); await p.evaluate(() => { PHC.st.disabled = false }); await sleep(300);
+      const d = await p.evaluate(async ([a, c]) => { const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const cv = new OffscreenCanvas(im.width, im.height), g = cv.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data };
+        const A = await px(a), C = await px(c); let s = 0, n = 0; for (let i = 0; i < Math.min(A.length, C.length); i += 4) { s += Math.abs(A[i] - C[i]) + Math.abs(A[i + 1] - C[i + 1]) + Math.abs(A[i + 2] - C[i + 2]); n += 3 } return s / n }, [con, sin]);
+      ok(`tarjeta ${j}: con la copia (${r.bg}…) se ve igual que con la foto entera, diferencia media ${d.toFixed(2)} de 255`, r.bg.startsWith('url("blob') && d < 3);
+    }
+    // carátulas ±6: las que se ven y las ocultas de más allá ya la tienen; nada cambia en pleno vuelo
+    await fakeLib(p, 30); await sleep(300);
+    const j0 = await p.evaluate(() => { const j = ALB.findIndex(a => a.real && !a.pl) + 8; setI(j, true); return j }); await sleep(1500);
+    const lz = await p.evaluate(j => { const r = []; for (let x = j - 6; x <= j + 6; x++) { const a = ALB[x], s = rail.children[x]; if (!a || !a.real || !libCk(a)) continue; r.push([x - j, !!s.querySelector('.face.cv'), s.classList.contains('vw')]) } return r }, j0);
+    ok(`carátulas puestas de −6 a +6 (${lz.filter(x => x[1]).length}/${lz.length}), también en las ocultas (${lz.filter(x => !x[2] && x[1]).length} de ${lz.filter(x => !x[2]).length})`, lz.length >= 10 && lz.every(x => x[1]) && lz.some(x => !x[2]));
     ok(`sin errores de JS ${errs.slice(0, 3).join(' | ')}`, !errs.length);
     await ctx.close();
   }

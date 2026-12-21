@@ -901,8 +901,29 @@ function demoHTML(a,i){const p=`<p>${a.rec||a.flow?HE(a.sub||''):`${a.sub?HE(a.s
   if(a.fav)return slideHTML(a,i,{cls:'fav',fin:'<i class="rg"></i>'+HV,p});
   const s=SMH[a.k]||[hueOf(a.k||a.n),(hueOf(a.k||a.n)+44)%360,a.smart?'star':'cd'];
   return slideHTML(a,i,{h:a.h!=null&&!SMH[a.k]?a.h:s[0],h2:a.h2!=null&&!SMH[a.k]?a.h2:s[1],cls:a.smart?'smart':'',fin:genIn(s[2],a.tag,a.n),p})}
-/* fotos de los álbumes de muestra: una regla por foto (la misma imagen sirve a la cara y al fondo, se decodifica una vez) */
-(function(){const s=document.createElement('style');s.textContent=Object.keys(IMG).map(k=>`.ph-${k}{--ph:url(${IMG[k]})}`).join('\n');document.head.appendChild(s)})();
+/* fotos de los álbumes de muestra: una regla por foto. El fondo usa la foto entera (1080×1920). La cara de la tarjeta usa una copia
+   recortada a su cuadro (el mismo encuadre: centrada y al 26 % de alto) y del tamaño en que se ve (unos 720 px en un celular):
+   cada vez que una tarjeta con foto entra en pantalla se decodifica y se rasteriza una imagen 4 veces más chica. Se hacen en ratos
+   libres, la más cercana primero; hasta que su copia está lista (ya decodificada, sin cuadro vacío), la cara usa la foto entera. */
+(function(){const s=document.createElement('style');s.textContent=Object.keys(IMG).map(k=>`.ph-${k}{--ph:url(${IMG[k]})}`).join('\n')+'\n.card .face.ph{background-image:var(--phc,var(--ph))}';document.head.appendChild(s)})();
+const PHC={S:0,gen:0,u:{},st:null};
+function phSize(cw){const S=Math.min(1080,Math.ceil(cw*(devicePixelRatio||1)/16)*16);if(!S||PHC.S>=S*.95)return;PHC.S=S;phMake(S,++PHC.gen)}
+async function phMake(S,gen){const st=PHC.st||(PHC.st=document.createElement('style')),idle=()=>new Promise(r=>(window.requestIdleCallback||setTimeout)(r,{timeout:1200}));
+  if(!st.isConnected)document.head.appendChild(st);
+  const near=k=>{const j=ALB.findIndex(a=>a.img===k&&!a.real&&!a.lib);return j<0?1e9:Math.abs(j-(CAR.ck>=0?CAR.ck:I))};
+  for(const k of Object.keys(IMG).sort((a,b)=>near(a)-near(b))){
+    await idle();while(CAR.drag||CAR.anim){await new Promise(r=>setTimeout(r,160));await idle()}if(gen!==PHC.gen)return;
+    try{const bl=await (await fetch(IMG[k])).blob(),bm=await createImageBitmap(bl),w=bm.width,h=bm.height,q=Math.min(w,h);
+      const sm=await createImageBitmap(bm,(w-q)/2,(h-q)*.26,q,q,{resizeWidth:S,resizeHeight:S,resizeQuality:'high'});bm.close&&bm.close();
+      const c=document.createElement('canvas');c.width=c.height=S;c.getContext('2d').drawImage(sm,0,0);sm.close&&sm.close();
+      const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));if(!b||gen!==PHC.gen)continue;
+      const u=URL.createObjectURL(b),im=new Image();im.src=u;await im.decode();if(gen!==PHC.gen){URL.revokeObjectURL(u);return}
+      const old=PHC.u[k];PHC.u[k]=u;st.textContent=Object.entries(PHC.u).map(([x,v])=>`.ph-${x}{--phc:url(${v})}`).join('\n');
+      if(old&&old!==u)setTimeout(()=>URL.revokeObjectURL(old),3000)}catch(e){console.warn('[carrusel] foto',k,e)}}}
+/* el fondo sí usa la foto entera: se decodifica antes de que su tarjeta llegue al centro (±2, o el destino de un golpe), así el fundido
+   del fondo arranca con la imagen lista. Es la misma URL que usa el fondo: el navegador la decodifica una sola vez. */
+const PHW=new Map();
+function phWarm(n,r){for(let j=n-r;j<=n+r;j++){const a=ALB[j];if(!a||!a.img||a.real||a.lib||PHW.has(a.img))continue;const im=new Image();im.src=IMG[a.img];PHW.set(a.img,im);im.decode().catch(()=>{})}}
 /* escenario: 2 capas de fondo que se funden según CAR.pos + lienzo de partículas */
 const stage=document.createElement('div');stage.className='stage';stage.innerHTML='<i class="bg"></i><i class="bg"></i><canvas id="cpt"></canvas>';deck.insertBefore(stage,rail);
 const BGL=[...stage.querySelectorAll('.bg')];
@@ -915,7 +936,7 @@ let I=0,dx=0,dy=0,x0=null,y0=0,t0=0,moved=false,axis='';
 function setI(i,instant){const n=ALB.length;I=Math.max(0,Math.min(n-1,Math.round(+i||0)));CAR.tgt=I;CAR.user=false;
   if(instant||!home.classList.contains('on')||!CAR.vis.size){CAR.pos=I;CAR.vel=0;CAR.anim=false;CAR.dirty=true;carApply();return}
   if(MOV.reduced()){CAR.pos=I;CAR.vel=0;CAR.anim=false;CAR.dirty=true;carApply();carFade();return}   /* movimiento reducido: cambio por fundido */
-  if(Math.abs(I-CAR.pos)>4){CAR.pos=I-Math.sign(I-CAR.pos)*1.8;CAR.vel=0;carFade();window.libLazy&&libLazy(I);bakeNear(I,1)}   /* salto largo: aparece cerca y llega con resorte */
+  if(Math.abs(I-CAR.pos)>4){CAR.pos=I-Math.sign(I-CAR.pos)*1.8;CAR.vel=0;carFade();window.libLazy&&libLazy(I);bakeNear(I,1);phWarm(I,1)}   /* salto largo: aparece cerca y llega con resorte */
   carGo(I)}
 function carFade(){for(const e of [rail,stage])e.animate([{opacity:.15},{opacity:1}],{duration:280,easing:'cubic-bezier(.2,0,0,1)'})}
 function carGo(t,fl){const D=Math.abs(t-CAR.pos),v=CAR.vel;CAR.tgt=t;
@@ -935,7 +956,7 @@ function carTick(now){CAR.raf=0;const dt=CAR.last?Math.min(.064,(now-CAR.last)/1
 /* medidas: se calculan una vez por tamaño de pantalla (la tarjeta por px del arrastre sale de aquí) */
 function carSize(){const w=deck.clientWidth||innerWidth,h=deck.clientHeight||innerHeight,cw=Math.round(Math.min(w*.66,h*.34,330)),cy=Math.round(Math.max(h*.43,82+cw/2));
   Object.assign(CAR,{cw,cy,x1:cw*.74,x2:cw*.3,z1:cw*.62,z2:cw*.36,rot:56,gap:cw+Math.round(w*.05),flat:EFX==='ligero'});CAR.step=CAR.flat?CAR.gap:CAR.x1*.86;
-  deck.style.setProperty('--cw',cw+'px');deck.style.setProperty('--cy',cy+'px');deck.style.setProperty('--persp',Math.round(cw*3.4)+'px');
+  deck.style.setProperty('--cw',cw+'px');deck.style.setProperty('--cy',cy+'px');phSize(cw);deck.style.setProperty('--persp',Math.round(cw*3.4)+'px');
   deck.classList.toggle('rm',MOV.reduced());CAR.vis.forEach(k=>{const e=rail.children[k];if(e)e.querySelector('.card')._t=null});ptSize();CAR.dirty=true;carApply()}
 /* coloca una tarjeta a la distancia d del centro (d en tarjetas, con signo). Solo escribe lo que cambió.
    El giro llega antes que el desplazamiento (1-(1-m)^2,2): a mitad de camino las dos tarjetas del centro ya no se tocan,
@@ -963,7 +984,7 @@ function carApply(){const n=ALB.length,P=CAR.pos,ch=rail.children;CAR.lp=P;if(!n
 /* la portada que queda en el centro: su texto, la muesca, las carátulas vecinas, la paleta de las partículas y las barritas */
 function carNear(){const n=Math.max(0,Math.min(ALB.length-1,Math.round(CAR.pos)));
   if(n===CAR.near)return;if(CAR.near>=0&&CAR.user&&Math.abs(CAR.vel)<16)MOV.hap(5);   /* muesca; a toda velocidad no zumba */
-  CAR.near=n;if(CAR.drag)I=n;window.libLazy&&libLazy(n);
+  CAR.near=n;if(CAR.drag)I=n;window.libLazy&&libLazy(n);phWarm(n,2);
   if(bars.classList.contains('one')){if(bars.firstChild)bars.firstChild.style.setProperty('--p',(n+1)/ALB.length)}else [...bars.children].forEach((u,k)=>u.classList.toggle('d',k<=n));
   const ca=ALB[n];home.classList.toggle('novc',!!(ca&&ca.lib&&window.LIB&&!LIB.tracks.length))}
 /* fondo: cuando cambia la portada del centro, una capa nueva se funde encima de lo que ya se veía (0,56 s, en el compositor).
@@ -1063,7 +1084,7 @@ deck.addEventListener('pointerup',e=>{if(x0===null)return;const t=evT(e),dt=Math
   const R=170/CAR.step,vn=v/R;   /* en px reales (170 px = una tarjeta 3D en un celular de 412): plano y 3D lanzan igual de lejos */
   if(MOV.reduced()||Math.abs(vn)<2.2)T=Math.round(CAR.pos+v*.1);   /* lento: va a la más cercana */
   else{const pr=CAR.pos+(vn*.18+Math.sign(vn)*vn*vn*.012)*R;T=v>0?Math.max(Math.ceil(CAR.pos-.15),Math.round(pr)):Math.min(Math.floor(CAR.pos+.15),Math.round(pr))}   /* golpe: inercia que crece con la fuerza (suave = 1 más; fuerte = vuela), al menos una */
-  T=Math.max(0,Math.min(n,b+12,Math.max(b-12,T)));I=T;CAR.vel=v;CAR.user=true;carGo(T,1);window.libLazy&&libLazy(T);bakeNear(T,1)});   /* el destino se prepara ya: llega con su carátula y su fondo */
+  T=Math.max(0,Math.min(n,b+12,Math.max(b-12,T)));I=T;CAR.vel=v;CAR.user=true;carGo(T,1);window.libLazy&&libLazy(T);bakeNear(T,1);phWarm(T,1)});   /* el destino se prepara ya: llega con su carátula y su fondo */
 addEventListener('keydown',e=>{if(!home.classList.contains('on'))return;if(e.key==='ArrowRight')setI(I+1);if(e.key==='ArrowLeft')setI(I-1);if(e.key==='Escape')closeSheet()});
 /* hoja de canciones */
 const sheet=document.getElementById('sheet'),veil=document.getElementById('veil'),tl=document.getElementById('tl');
@@ -1617,8 +1638,9 @@ window.libSlideHTML=(a,i)=>{
       x:`<div class="libx"><div class="scan" ${LIB.scanning?'':'hidden'} style="--p:${LIB.prog}"><i></i></div><div class="libb" ${LIB.scanning||conn?'hidden':''}><button class="pill libgo">Elegir carpeta</button><button class="pill libfiles">Elegir canciones</button><button class="pill libdrive">${GD_ICO}Google Drive</button></div></div>`})}
   const h=hue(a.k);   /* sin carátula se queda con la cara diseñada (sus tonos y el nombre); con carátula, libLazy la pone */
   return slideHTML(a,i,{h,h2:(h+40)%360,cls:'real',fin:genIn(a.pl?'pl':'cd',a.pl?'Playlist':a.sub,a.n),p:`<p>${a.sub?esc(a.sub)+' · ':''}<span class="cn">${a.tr.length}</span> ${a.tr.length===1?'canción':'canciones'}</p>`})};
-/* carátulas solo de la tarjeta del centro y las que se ven a los lados (±3) */
-window.libLazy=i=>{for(let j=i-4;j<=i+4;j++){const a=ALB[j];if(!a||!a.real)continue;const sec=rail.children[j];if(!sec||sec.dataset.lz)continue;sec.dataset.lz=1;
+/* carátulas: se ven ±3 tarjetas; se preparan ±6. Ponerla en una tarjeta oculta no cuesta nada (no se dibuja hasta que entra), y con ese
+   margen la decodificación termina antes de que llegue a la vista incluso en un golpe largo en un celular lento: nada se cambia en pleno vuelo */
+window.libLazy=i=>{for(let j=i-6;j<=i+6;j++){const a=ALB[j];if(!a||!a.real)continue;const sec=rail.children[j];if(!sec||sec.dataset.lz)continue;sec.dataset.lz=1;
   const ck=ckFor(a),u=ck?coverUrl(ck):null;if(!u)continue;const im=new Image();im.src=u;
   /* se decodifica antes de ponerla (nada de un cuadro vacío); si esa tarjeta ya está a la vista, la carátula se funde sobre la cara diseñada */
   const put=()=>{const f=sec.querySelector('.face');if(!f||!sec.isConnected||f.classList.contains('cv'))return;
