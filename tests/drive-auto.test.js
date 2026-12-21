@@ -10,15 +10,16 @@ const ROOT = path.resolve(__dirname, '..');
   const url = `http://127.0.0.1:${srv.address().port}/index.html`;
   await page.goto(url); await page.waitForTimeout(1500);
   const tipos = await page.evaluate(() => typeof window.__gdTest);
+  // el carrusel 3D ya no mueve #deck: se compara su posición (CAR.pos e I)
   const corrida = () => page.evaluate(async () => {
     const llamadas = []; window.__gdScanSpy = (f, auto) => { llamadas.push({ id: f && f.id, auto }); };
     localStorage.setItem('msh.gdClient', '123-abc.apps.googleusercontent.com');
     await __gdTest.save({ id: 'carpetaX', name: 'My Sick Hearth' });
     __gdTest.lib().drive = null; await __gdTest.boot();
     await new Promise(r => setTimeout(r, 6600));
-    window.__gdScanSpy = null; return { llamadas, I: document.querySelector('#deck') ? document.querySelector('#deck').style.transform || '' : '' };
+    window.__gdScanSpy = null; return { llamadas, I: (typeof CAR !== 'undefined' ? 'pos ' + CAR.pos + ', I ' + I : document.querySelector('#deck') ? document.querySelector('#deck').style.transform || '' : '') };
   });
-  const i0 = await page.evaluate(() => document.querySelector('#deck') ? document.querySelector('#deck').style.transform || '' : '');
+  const i0 = await page.evaluate(() => (typeof CAR !== 'undefined' ? 'pos ' + CAR.pos + ', I ' + I : document.querySelector('#deck') ? document.querySelector('#deck').style.transform || '' : ''));
   const r1 = await corrida();
   res.push(['enganche de pruebas: ' + tipos, tipos === 'object']);
   res.push(['1ª apertura: una revisión automática ' + JSON.stringify(r1.llamadas), r1.llamadas.length === 1 && r1.llamadas[0].auto === true && r1.llamadas[0].id === 'carpetaX']);
