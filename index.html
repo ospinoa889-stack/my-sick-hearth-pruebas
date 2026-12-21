@@ -266,6 +266,19 @@ body.playerOn #home *{animation-play-state:paused!important}
 .askb p{font-size:15px;line-height:1.55;color:#fffffff0}
 .askb .row{display:flex;gap:10px;margin-top:20px}.askb .pill{flex:1;padding:0 12px;font-size:13.5px;letter-spacing:.01em}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2s}#ask,.askb{transition:none}}
+/* Vista «Listas» de la hoja de Tu música: mosaicos, entran en cascada con el resorte base (solo transform/opacity) */
+.lgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;padding:6px 10px 18px}
+.lm{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:44px;padding:0;border:0;background:none;color:#fff;font-family:Mulish,sans-serif;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  animation:lmIn var(--m-spring-d) var(--m-spring) backwards;animation-delay:calc(var(--i,0)*35ms)}
+.lm:active{transform:scale(.97)}
+.lc{display:block;width:100%;aspect-ratio:1;border-radius:14px;overflow:hidden;background:#1b1520 center/cover no-repeat;box-shadow:0 10px 26px #0008;margin-bottom:6px}
+.lc.q{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:#0d0a11}
+.lc.q i{display:block;background:#1b1520 center/cover no-repeat}
+.lm b{font-size:15px;font-weight:650;line-height:1.2}
+.lm span:not(.lc){font-size:12px;line-height:1.35;color:#ffffffc7}
+.lm em{font-style:normal;font-size:12px;color:#ffffffa6}
+@keyframes lmIn{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.lm{animation:none}.lm:active{transform:none}}
 /* === BIBLIOTECA:CSS END === */
 .srch{padding:2px 10px 10px;flex:none;position:sticky;top:0;z-index:2;background:linear-gradient(#0d0a11 78%,transparent)}
 .srch input{width:100%;min-height:48px;padding:0 16px;border-radius:14px;border:1px solid #ffffff1f;background:#ffffff0d;color:#fff;
@@ -1345,12 +1358,33 @@ function smartLists(alb){
   const re=mix(ranked.slice(0,Math.min(30,Math.max(6,Math.ceil(tr.length*.4)))));
   const top=tr.filter(t=>info(t).n>0).sort((a,b)=>info(b).n-info(a).n).slice(0,25);
   const ckOf=l=>{for(const t of l){const k=trackCk(byP.get(t.p));if(k)return k}return undefined};
+  const cksOf=l=>{const o=[];for(let i=0;i<l.length&&i<500&&o.length<4;i++){const k=trackCk(byP.get(l[i].p));if(k&&!o.includes(k))o.push(k)}return o};   /* hasta 4 portadas distintas, para el mosaico de la vista Listas */
   let ras={};try{ras=JSON.parse(localStorage.getItem('musica.rasgos')||'{}')||{}}catch(e){}
   const known=tr.filter(t=>ras[t.p]);
   const hist=libHist(tr,st);
-  const out=[{n:'Flow',tag:'Para ti',sub:'Según tu ánimo',smart:1,flow:1,k:'smart:flow',tr:known,ck:ckOf(mix(tr.slice(0,40)))},{n:'Redescubre',tag:'Para ti',sub:'Lo que no oyes hace rato',smart:1,k:'smart:redescubre',tr:re,ck:ckOf(re)}];
-  if(hist.length)out.push({n:'Historial',tag:'Para ti',sub:'Lo último que escuchaste',smart:1,hist:1,k:'smart:historial',tr:hist,ck:ckOf(hist)});
-  if(top.length>=5)out.push({n:'Tu top',tag:'Para ti',sub:'Lo que más escuchas',smart:1,k:'smart:top',tr:top,ck:ckOf(top)});
+  const fl40=mix(tr.slice(0,40));
+  const out=[{n:'Flow',tag:'Para ti',sub:'Según tu ánimo',smart:1,flow:1,k:'smart:flow',tr:known,ck:ckOf(fl40),cks:cksOf(fl40)},{n:'Redescubre',tag:'Para ti',sub:'Lo que no oyes hace rato',smart:1,k:'smart:redescubre',tr:re,ck:ckOf(re),cks:cksOf(re)}];
+  if(hist.length)out.push({n:'Historial',tag:'Para ti',sub:'Lo último que escuchaste',smart:1,hist:1,k:'smart:historial',tr:hist,ck:ckOf(hist),cks:cksOf(hist)});
+  if(top.length>=5)out.push({n:'Tu top',tag:'Para ti',sub:'Lo que más escuchas',smart:1,k:'smart:top',tr:top,ck:ckOf(top),cks:cksOf(top)});
+  /* Listas nuevas: solo salen si tienen al menos MIN canciones. Todas se ven en el carrusel (la hoja abre por posición del carrusel, no hay forma
+     de abrir una lista que no esté ahí) y completas en la vista «Listas» de Tu música. Datos que existen de verdad por canción: calidad (q), fecha del
+     archivo (m: lastModified, o modifiedTime en Drive) y las escuchas; año y género NO se leen en la biblioteca (el género solo lo ve el reproductor al sonar), por eso no hay «por década» ni «por género». */
+  const MIN=5,seen=new Set(),uq=tr.filter(t=>!seen.has(t.p)&&seen.add(t.p)),lt=t=>byP.get(t.p)||{};
+  const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const h0=new Date(now),d30=new Set();for(let i=0;i<30;i++)d30.add(ymd(new Date(h0.getFullYear(),h0.getMonth(),h0.getDate()-i)));   /* hoy y los 29 días anteriores */
+  let inf={};try{inf=(JSON.parse(localStorage.getItem('musica.v2.escuchasInfo')||'{}')||{}).p||{}}catch(e){}   /* escuchas por día (el reproductor las guarda 40 días) */
+  const pc=new Map();for(const d of d30){const o=inf[d];if(o)for(const p in o)pc.set(p,(pc.get(p)||0)+o[p])}
+  let rep=uq.filter(t=>pc.get(t.p)>0).sort((a,b)=>pc.get(b.p)-pc.get(a.p)||info(b).last-info(a).last).slice(0,50),aprox=0;
+  if(rep.length<MIN){rep=uq.filter(t=>{const i=info(t);return i.n>0&&now-i.last<30*DAY}).sort((a,b)=>info(b).n-info(a).n||info(b).last-info(a).last).slice(0,50);aprox=1}   /* sin conteo por día todavía: las oídas en 30 días, ordenadas por escuchas de siempre */
+  const reSet=new Set(re.map(t=>t.p));
+  const olv=uq.filter(t=>{const i=info(t);return i.n>=3&&i.last&&now-i.last>60*DAY&&!reSet.has(t.p)}).sort((a,b)=>info(b).n-info(a).n||info(a).last-info(b).last);   /* sin las que ya salen en Redescubre: nunca se repite una canción entre las dos */
+  const nunca=uq.filter(t=>!info(t).n).sort((a,b)=>(lt(b).m||0)-(lt(a).m||0));
+  const nuevas=uq.filter(t=>lt(t).m>=now-90*DAY).sort((a,b)=>lt(b).m-lt(a).m);
+  const qs=q=>((q.b>16||q.sr>48000)?2e9:0)+(q.b||16)*1e6+(q.sr||0);
+  const alta=uq.filter(t=>{const q=lt(t).q;return q&&(q.l||q.b>16||q.sr>48000)}).sort((a,b)=>qs(lt(b).q)-qs(lt(a).q));
+  for(const [l,n,sub,k] of [[rep,'En repetición',aprox?'Oídas en 30 días · aprox.':'Lo más oído en 30 días','repeticion'],[nuevas,'Recién agregadas','Archivos de los últimos 90 días','nuevas'],
+    [olv,'Olvidadas','Con 3+ escuchas y 60+ días sin sonar','olvidadas'],[nunca,'Nunca escuchadas','Aún sin una escucha','nunca'],[alta,'Alta calidad','Sin pérdida y alta resolución','alta']])
+    if(l.length>=MIN)out.push({n,tag:'Para ti',sub,smart:1,k:'smart:'+k,tr:l,ck:ckOf(l),cks:cksOf(l)});
   return out}
 function rebuild(){artCk=null;
   const curK=ALB[I]&&(ALB[I].k||ALB[I].n);
@@ -1391,9 +1425,19 @@ function paintLib(){const j=ALB.findIndex(a=>a.lib);if(j<0)return;const sec=rail
 
 /* ---------- hoja de Tu música: lista de álbumes para saltar ---------- */
 /* Vistas de la hoja: Álbumes = solo discos enteros; Artistas = cada artista con todo lo suyo (sus discos y sus canciones sueltas);
-   Recientes = todo, lo último que llegó primero. */
-const ORD_A=[['n','Álbumes'],['art','Artistas'],['rec','Recientes']];
-let ordA='n',artOpen='';try{const o=localStorage.getItem('msh.ordenA');if(ORD_A.some(x=>x[0]===o))ordA=o}catch(e){}
+   Recientes = todo, lo último que llegó primero. Listas = las listas inteligentes («Para ti») como mosaicos.
+   La elección se guarda en msh.v2.ordenA (la clave vieja msh.ordenA no se toca: la app real no conoce «Listas»). */
+const ORD_A=[['n','Álbumes'],['art','Artistas'],['rec','Recientes'],['lis','Listas']];
+let ordA='n',artOpen='';try{const o=localStorage.getItem('msh.v2.ordenA')||localStorage.getItem('msh.ordenA');if(ORD_A.some(x=>x[0]===o))ordA=o}catch(e){}
+/* mosaicos de la vista Listas: 4 portadas distintas en 2×2 (o una sola si no hay 4), nombre, criterio y conteo */
+function listaTiles(){
+  const L=ALB.map((a,i)=>[a,i]).filter(([a])=>a.smart);
+  if(!L.length)return '<div class="empty">Aún no hay listas.<br>Salen solas cuando hay música y escuchas.</div>';
+  return '<div class="lgrid">'+L.map(([a,i],j)=>{
+    const us=(a.cks||[]).map(coverUrl).filter(Boolean),h=hue(a.k),
+      cv=us.length>=4?`<span class="lc q">${us.slice(0,4).map(u=>`<i style="background-image:url(${u})"></i>`).join('')}</span>`
+        :`<span class="lc" style="${us[0]?`background-image:url(${us[0]})`:`background:linear-gradient(135deg,hsl(${h} 55% 32%),hsl(${(h+40)%360} 55% 15%))`}"></span>`;
+    return `<button class="lm" data-lst="${i}" style="--i:${Math.min(j,10)}">${cv}<b>${esc(a.n)}</b><span>${esc(a.sub||'')}</span><em>${a.rec?'Para pedir':a.tr.length+(a.tr.length===1?' canción':' canciones')}</em></button>`}).join('')+'</div>'}
 const rowAl=(a,i,cls)=>{const ck=ckFor(a),u=ck?coverUrl(ck):null;return `<div class="tr${cls?' '+cls:''}" data-al="${i}"><span class="th" style="${u?`background-image:url(${u})`:`background:hsl(${hue(a.k)} 50% 22%)`}"></span><div><b>${esc(a.n)}</b><span>${esc(a.sub||'')}${a.sub?' · ':''}${a.tr.length} ${a.tr.length===1?'canción':'canciones'}</span></div></div>`};
 function artistRows(L){
   const G=new Map();
@@ -1408,9 +1452,10 @@ function artistRows(L){
     return `<div class="tr${open?' open':''}" ${one?`data-al="${i0}"`:`data-art="${esc(key)}"`}><span class="th" style="${u?`background-image:url(${u})`:`background:hsl(${hue(key)} 50% 22%)`}"></span><div><b>${esc(g.n)}</b><span>${sub}</span></div>${one?'':'<em class="chev"></em>'}</div>`+
       (open?g.gs.map(([a,i])=>rowAl(a,i,'sub')).join(''):'')}).join('')}
 window.libSheet=()=>{let L=ALB.map((a,i)=>[a,i]).filter(([a])=>a.real&&!a.pl);
-  const ordH=L.length>1?`<div class="seg ord">${ORD_A.map(([k,n])=>`<button data-orda="${k}" class="${ordA===k?'on':''}">${n}</button>`).join('')}</div>`:'';
-  const vista=L.length>1?ordA:'rec';
-  if(vista==='n')L=L.filter(([a])=>a.tag==='Álbum').sort((x,y)=>coll.compare(x[0].sub,y[0].sub)||coll.compare(x[0].n,y[0].n));
+  const ordH=L.length>1||ALB.some(a=>a.smart)?`<div class="seg ord">${ORD_A.map(([k,n])=>`<button data-orda="${k}" class="${ordA===k?'on':''}">${n}</button>`).join('')}</div>`:'';
+  const vista=ordA==='lis'&&ALB.some(a=>a.smart)?'lis':L.length>1?(ordA==='lis'?'rec':ordA):'rec';
+  if(vista==='lis')L=[];
+  else if(vista==='n')L=L.filter(([a])=>a.tag==='Álbum').sort((x,y)=>coll.compare(x[0].sub,y[0].sub)||coll.compare(x[0].n,y[0].n));
   else if(vista==='rec'&&L.length>1){const bp=libByP(),rec=a=>a.tr.reduce((m,t)=>{const lt=bp.get(t.p);return Math.max(m,lt&&lt.m||0)},0);   /* el archivo más nuevo de cada grupo */
     const key=new Map(L.map(([a])=>[a,rec(a)]));L.sort((x,y)=>key.get(y[0])-key.get(x[0])||coll.compare(x[0].n,y[0].n))}
   const qrep=(()=>{const T=LIB.tracks;if(!T.length||LIB.scanning)return '';const c={sinp:0,alta:0,media:0,baja:0,nd:0};for(const t of T)c[qTier(t.q)]++;
@@ -1422,6 +1467,7 @@ window.libSheet=()=>{let L=ALB.map((a,i)=>[a,i]).filter(([a])=>a.real&&!a.pl);
   const allT=LIB.tracks.length&&!LIB.scanning?`<div class="sh-acts"><button class="pill pri" data-act="playall"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>Reproducir todo</button><button class="pill" data-act="shufall"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-1.8-1.8-3.9 3.9-1.4-1.4 3.9-3.9zM3 6.5h3.6c1.2 0 2.3.6 3 1.5l5.6 7.5c.2.3.6.5 1 .5H17v-2l4 3-4 3v-2h-1.8c-1.2 0-2.3-.6-3-1.5L6.6 8.5c-.2-.3-.6-.5-1-.5H3zM3 16h2.5c.4 0 .8-.2 1-.5l1.2-1.6 1.2 1.6L8.5 17.5c-.7.9-1.8 1.5-3 1.5H3z"/></svg>Aleatorio</button></div>`:'';
   const errB=LIB.err&&!LIB.scanning?`<p class="liberr">${esc(LIB.err)}</p>`:'';
   const acts=allT+errB+`<div class="acts">${LIB.root||LIB.files||LIB.drive?`<button class="pill" data-act="rescan">Actualizar</button>`:''}${LIB.root&&lcLocal().length?`<button class="pill" data-act="lc">${lcLabel()}</button>`:''}<button class="pill" data-act="connect">${LIB.root?'Cambiar carpeta':'Elegir carpeta'}</button><button class="pill" data-act="files">${LIB.files?'Otras canciones':'Elegir canciones'}</button><button class="pill" data-act="drive">${GD_ICO}Google Drive</button>${LIB.drive||gdcCount()?'<button class="pill" data-act="store">Almacenamiento</button>':''}${LIB.tracks.length?'<button class="pill" data-act="copy">Copiar lista</button><button class="pill" data-act="paste">Pegar reparto</button>':''}${window.__instalar?'<button class="pill" data-act="install">Instalar app</button>':''}</div>`+qrep+repPanel();
+  if(vista==='lis')return acts+ordH+listaTiles();
   const lista=vista==='art'?artistRows(L):L.map(([a,i])=>rowAl(a,i)).join('');
   return acts+ordH+(lista||(LIB.scanning?'<div class="empty">'+esc(LIB.msg||'Leyendo tu música…')+'</div>'
     :vista==='n'&&LIB.tracks.length?'<div class="empty">No hay discos enteros todavía.<br>Tus canciones sueltas están en «Artistas».</div>'
@@ -1524,7 +1570,9 @@ libGo2.onclick=()=>{const j=ALB.findIndex(a=>a.lib);
   if(!LIB.tracks.length){closeSheet();if(j>=0)setI(j);connect();return}   /* sin música: abre de una el selector de carpeta, como siempre; detrás queda la tarjeta con las otras dos formas (canciones, Google Drive) */
   if(j>=0){setI(j);setTimeout(()=>openSheet(j),260)}};
 setInterval(paintLibGo2,1500);setTimeout(paintLibGo2,300);
-tl.addEventListener('click',e=>{const b=e.target.closest('[data-orda]');if(!b)return;e.stopPropagation();ordA=b.dataset.orda;artOpen='';try{localStorage.setItem('msh.ordenA',ordA)}catch(x){}renderSheet()},true);
+tl.addEventListener('click',e=>{const b=e.target.closest('[data-orda]');if(!b)return;e.stopPropagation();ordA=b.dataset.orda;artOpen='';try{localStorage.setItem('msh.v2.ordenA',ordA)}catch(x){}renderSheet();
+  if(ordA==='lis'){const g=tl.querySelector('.seg.ord');if(g)tl.scrollTo({top:tl.scrollTop+g.getBoundingClientRect().top-tl.getBoundingClientRect().top-6,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}},true);   /* los mosaicos quedan a la vista, no bajo los botones de arriba */
+tl.addEventListener('click',e=>{const b=e.target.closest('[data-lst]');if(!b)return;e.stopPropagation();if(window.MOV)MOV.hap(5);closeSheet();setI(+b.dataset.lst)},true);   /* abre la lista: la salta en el carrusel, igual que las filas de álbum */
 tl.addEventListener('click',e=>{const b=e.target.closest('[data-art]');if(!b)return;e.stopPropagation();artOpen=artOpen===b.dataset.art?'':b.dataset.art;renderSheet()},true);   /* un artista con varios grupos se despliega */
 tl.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;e.stopPropagation();const k=b.dataset.act;
   if(k==='playall'||k==='shufall'){const L=ALB.filter(a=>a.real).flatMap(a=>a.tr);if(L.length)libPlay(L,(k==='shufall'?L[Math.floor(Math.random()*L.length)]:L[0]).id,{shuffle:k==='shufall'});return}
