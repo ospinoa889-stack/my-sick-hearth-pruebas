@@ -3896,7 +3896,8 @@ const PS = (() => {
   let kind = '', render = null, onClose = null;
   function open(k, title, fn, oc) {
     const prev = onClose; onClose = null; if (prev) try { prev(); } catch (e) {}
-    kind = k; render = fn; onClose = oc || null; ttl.textContent = title; fn();
+    const was = kind; kind = k; render = fn; onClose = oc || null; ttl.textContent = title; fn();
+    if (k !== was) body.scrollTop = 0;   // otro panel: empieza arriba (antes heredaba el scroll del anterior)
     el.classList.add('on'); veil.classList.add('on'); closeMenu(); buzz(6);
   }
   function close() { const oc = onClose; onClose = null; kind = ''; render = null; el.classList.remove('on'); veil.classList.remove('on'); if (oc) try { oc(); } catch (e) {} }

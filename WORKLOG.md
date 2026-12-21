@@ -15,9 +15,15 @@ y probadas en Chromium, más lo complicado que se pueda hacer. Lo imposible qued
 ## Paquetes
 | Paquete | Rama | Estado |
 |---|---|---|
-| A · Audio: velocidad/tono, balance, compresor, EQ 10 bandas + presets | feat/audio | en curso |
-| B · Letras: tamaño, pantalla encendida, letra en bloqueo, palabra por palabra | feat/letras | en curso |
-| C · Resumen: 7/30 días/año, barras por día, géneros, calidad | feat/resumen | en curso |
+| A · Audio: velocidad/tono, balance, compresor, EQ 10 bandas + presets | feat/audio | unido ✅ |
+| B · Letras: tamaño, pantalla encendida, letra en bloqueo, palabra por palabra | feat/letras | unido ✅ |
+| C · Resumen: 7/30 días/año, barras por día, géneros, calidad | feat/resumen | unido ✅ |
+| Extra · Drive: revisa canciones nuevas al abrir (máx. cada 30 min) | main | hecho ✅ |
+
+## Verificación
+- 7 suites de pruebas pasan juntas (smoke, audio 32, resumen 49, letras 39, compactar, panel-scroll, drive-auto).
+- Revisor independiente: "listo para subir". Arreglado su hallazgo (panel heredaba el scroll) con prueba que falla sin el arreglo.
+- Sin verificar: celular real, pantalla de bloqueo de Android, revisión de Drive con una cuenta real.
 
 ## Evaluados (no se hacen ahora)
 - Descargas desde Apple Music / Amazon / Spotify / SoundCloud: no (saltarse la protección anticopia; además imposible desde una página web).
