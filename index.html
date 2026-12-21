@@ -873,7 +873,7 @@ function slideHTML(a,i,o){o=o||{};const n=String(a.n||''),ch=EFX==='cine'&&n.len
   return `<section class="al${o.cls?' '+o.cls:''}" data-i="${i}" style="--h:${o.h!=null?o.h:a.h||0};--h2:${o.h2!=null?o.h2:a.h2||0}"><div class="card"><div class="face ${o.face||'gen'}">${o.fin||''}</div><i class="dim"></i></div>`+
     `<div class="txt"><small>${HE(a.tag||'')}</small><h2${n.length>16?' class="long"':''} style="--d:${ch?'30ms':'64ms'}">${capH(n)}</h2>${o.p||''}${o.x||''}</div></section>`}
 window.slideHTML=slideHTML;window.genIn=genIn;
-function demoHTML(a,i){const p=`<p>${a.rec?HE(a.sub||''):`${a.sub?HE(a.sub)+' · ':''}<span class="cn">${cnt(a)}</span> canciones`}</p>`;
+function demoHTML(a,i){const p=`<p>${a.rec||a.flow?HE(a.sub||''):`${a.sub?HE(a.sub)+' · ':''}<span class="cn">${cnt(a)}</span> canciones`}</p>`;
   if(a.img)return slideHTML(a,i,{face:'ph ph-'+a.img,p});
   if(a.fav)return slideHTML(a,i,{cls:'fav',fin:'<i class="rg"></i>'+HV,p});
   const s=SMH[a.k]||[hueOf(a.k||a.n),(hueOf(a.k||a.n)+44)%360,a.smart?'star':'cd'];

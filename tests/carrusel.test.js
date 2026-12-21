@@ -134,7 +134,10 @@ const fakeLib = (p, n) => p.evaluate(async n => {
     await p.evaluate(async () => { const bl = await (await fetch('tests/fixtures/prueba1.mp3')).blob(), t = LIB.tracks[0];
       LIB.files = new Map([[t.p, new File([bl], 'prueba1.mp3', { type: 'audio/mpeg' })]]);
       await libPlay([{ id: 'f:' + t.p, p: t.p, t: t.t, a: t.a, al: t.al, d: 5 }], 'f:' + t.p); });
-    await sleep(3500);
+    // espera a que avance el audio (con el contenedor cargado, un sleep fijo a veces se quedaba corto: t 0,00 s)
+    await p.waitForFunction(() => { const w = document.querySelector('#player iframe').contentWindow, a = w && w.document.getElementById('audio');
+      return !!a && a.currentTime > .5; }, null, { timeout: 12000, polling: 200 }).catch(() => {});
+    await sleep(400);
     const r = await p.evaluate(() => { const w = document.querySelector('#player iframe').contentWindow, a = w.document.getElementById('audio');
       return { frio: document.getElementById('player').classList.contains('frio'), on: document.getElementById('player').classList.contains('on'), suena: !!a && !a.paused, t: a ? a.currentTime : 0, w: w.innerWidth, h: w.innerHeight }; });
     const n1 = await cuadros();
