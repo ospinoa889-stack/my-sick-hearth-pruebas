@@ -46,7 +46,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;transition:op
 #home.on{opacity:1;pointer-events:auto}
 .deck{position:relative;width:min(100vw,480px);height:100%;margin:0 auto;overflow:hidden;overflow:clip;background:#050307}   /* clip: con hidden el navegador igual podía correr todo de lado al tocar algo medio fuera de pantalla */
 /* === CARRUSEL 3D (v2) === portadas en fila con perspectiva que siguen al dedo (JS: CAR). La posición es continua: fondo, texto
-   y partículas reaccionan mientras arrastras. Se dibujan las tarjetas a ±4,6 del centro (.vw): las de ±3 a ±4,6 quedan fuera de pantalla y casi transparentes, así la GPU ya tiene su carátula decodificada y rasterizada antes de que entren (sin tirón al aparecer una con imagen); el resto queda fuera del render. */
+   y partículas reaccionan mientras arrastras. Solo las tarjetas a ±3 del centro se dibujan (.vw); el resto queda fuera del render. */
 .stage{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:#050307}
 .stage .bg{position:absolute;inset:0;background:#07050a center/cover no-repeat;opacity:0;will-change:opacity}
 .stage .bg.ph{inset:-4%;background-position:50% 30%;animation:kb 24s ease-in-out infinite alternate}
@@ -849,7 +849,7 @@ function cnt(a){return a.fav?favTr().length:a.tr.length}
      lo redondea a tarjeta entera (máx. ±12) y llega con un resorte MOV.spring que sale con la velocidad del dedo. Tocar mientras
      corre la atrapa donde va. Vibra una muesca cada vez que una portada pasa por el centro.
    - Fondo (2 capas que se funden), texto y partículas dependen de CAR.pos en cada cuadro, no solo al final.
-   - Solo las tarjetas a ±4,6 del centro se muestran (.vw; las de más de ±3 van fuera de pantalla, precargadas); el resto queda en display:none. Aguanta cientos de álbumes.
+   - Solo las tarjetas a ±3 del centro se muestran (.vw); el resto queda en display:none. Aguanta cientos de álbumes.
    - EFX: cine = 3D + reflejo + 140 partículas; equi = 3D + 60 partículas; ligero = fila plana sin partículas (con inercia y resorte).
    I = tarjeta destino (a la que va o en la que está). .cur = la más cercana al centro ahora (la que muestra su texto). */
 const CAR={pos:0,vel:0,tgt:0,drag:false,anim:false,user:false,spr:null,near:-1,ck:-1,vis:new Set(),step:180,cw:260,cy:370,x1:180,x2:66,z1:160,z2:80,rot:50,gap:280,flat:EFX==='ligero',raf:0,last:0,lp:NaN,dirty:true,tf:1};
@@ -921,7 +921,7 @@ function place(el,d,cur){const c=el.firstElementChild,t=el.lastElementChild;if(!
   if(CAR.flat){tr=`translate3d(${(d*CAR.gap).toFixed(1)}px,0,0) scale(${(1-.12*m-.05*Math.min(e,2)).toFixed(4)})`;dk=.5*m+.15*Math.min(e,1)}
   else{tr=`translate3d(${(s*(m*CAR.x1+e*CAR.x2)).toFixed(1)}px,0,${(-(m*CAR.z1+e*CAR.z2)).toFixed(1)}px) rotateY(${(s*(1-Math.pow(1-m,2.2))*CAR.rot).toFixed(2)}deg)`;dk=.5*m+.24*Math.min(e,1.3)}
   if(c._t!==tr){c.style.transform=tr;c._t=tr}
-  const o=a>2.2?Math.max(.004,1-(a-2.2)/.8):1,os=o.toFixed(3);if(c._o!==os){c.style.opacity=os;c.style.pointerEvents=o<.3?'none':'';c._o=os}
+  const o=a>2.2?Math.max(0,1-(a-2.2)/.8):1,os=o.toFixed(3);if(c._o!==os){c.style.opacity=os;c.style.pointerEvents=o<.3?'none':'';c._o=os}
   const ds=dk.toFixed(3);if(dm&&dm._o!==ds){dm.style.opacity=ds;dm._o=ds}
   const z=String(20-Math.floor(a*2));if(el._z!==z){el.style.zIndex=z;el._z=z}   /* orden por medias tarjetas: exacto entre vecinas y cambia poco (cada cambio repinta y reagrupa capas) */
   const to=cur?(Math.max(0,1-2*a)*CAR.tf).toFixed(3):'0.000';if(t._o!==to){t.style.opacity=to;t._o=to}   /* solo la del centro con .cur muestra texto: nada aparece entero y luego vuelve a entrar en cascada */
@@ -932,7 +932,7 @@ function place(el,d,cur){const c=el.firstElementChild,t=el.lastElementChild;if(!
 function curSync(){const k=CAR.near,ch=rail.children,e=ch[k];if(CAR.ck!==k){const o=ch[CAR.ck];if(o)o.classList.remove('cur');CAR.ck=-1;CAR.dirty=true}
   if(!e)return;if(CAR.ck<0){if(Math.abs(CAR.vel)<4){e.classList.add('cur');CAR.ck=k;CAR.dirty=true;ptPal(k);bakeNear(k)}}else if(!e.classList.contains('cur'))e.classList.add('cur')}
 function carApply(){const n=ALB.length,P=CAR.pos,ch=rail.children;CAR.lp=P;if(!n)return;carNear();curSync();CAR.dirty=false;
-  const lo=Math.max(0,Math.ceil(P-4.6)),hi=Math.min(n-1,Math.floor(P+4.6));
+  const lo=Math.max(0,Math.ceil(P-3.02)),hi=Math.min(n-1,Math.floor(P+3.02));
   for(const k of CAR.vis)if(k<lo||k>hi||ch[k]&&!ch[k].classList.contains('vw')){const e=ch[k];if(e)e.classList.remove('vw');CAR.vis.delete(k)}
   for(let k=lo;k<=hi;k++){const e=ch[k];if(!e)continue;if(!e.classList.contains('vw'))e.classList.add('vw');CAR.vis.add(k);place(e,k-P,k===CAR.ck)}
   bgTick()}
@@ -976,7 +976,7 @@ async function bkRun(){bkOn=true;while(bkQ.length){if(!bkQ[0][2]&&(CAR.drag||CAR
 async function bake1(k,src){const bl=typeof src==='string'?await (await fetch(src)).blob():src,bm=await createImageBitmap(bl,{resizeWidth:64,resizeQuality:'medium'}),w=bm.width,h=bm.height,s=Math.max(48/w,96/h)*1.3;
   bkG.clearRect(0,0,48,96);bkG.filter='blur(4px) saturate(1.55) brightness(.52)';bkG.drawImage(bm,(48-w*s)/2,(96-h*s)/2,w*s,h*s);bkG.filter='none';
   const b=await new Promise(r=>bkC.toBlob(r,'image/png'));pcG.clearRect(0,0,24,24);pcG.drawImage(bm,0,0,24,24);const pal=palOf(pcG.getImageData(0,0,24,24).data);bm.close&&bm.close();
-  const o=BK.get(k)||{};o.u=b?URL.createObjectURL(b):null;if(o.u){const im=new Image();im.src=o.u;await im.decode().catch(()=>{})}o.pal=pal;BK.set(k,o);
+  const o=BK.get(k)||{};o.u=b?URL.createObjectURL(b):null;o.pal=pal;BK.set(k,o);
   if(BGW>=0&&artKey(BGW)===k)bgTick();else if(BGT&&artKey(BGT.k)===k)bgRefresh();if(artKey(CAR.ck)===k)ptPal(CAR.ck)}
 window.carArt=()=>{bgRefresh();if(CAR.ck>=0){bakeNear(CAR.ck);ptPal(CAR.ck)}carKick()};
 const hsl2rgb=([h,s,l])=>{const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return [f(0)*255|0,f(8)*255|0,f(4)*255|0]};
@@ -1593,8 +1593,8 @@ window.libSlideHTML=(a,i)=>{
       x:`<div class="libx"><div class="scan" ${LIB.scanning?'':'hidden'} style="--p:${LIB.prog}"><i></i></div><div class="libb" ${LIB.scanning||conn?'hidden':''}><button class="pill libgo">Elegir carpeta</button><button class="pill libfiles">Elegir canciones</button><button class="pill libdrive">${GD_ICO}Google Drive</button></div></div>`})}
   const h=hue(a.k);   /* sin carátula se queda con la cara diseñada (sus tonos y el nombre); con carátula, libLazy la pone */
   return slideHTML(a,i,{h,h2:(h+40)%360,cls:'real',fin:genIn(a.pl?'pl':'cd',a.pl?'Playlist':a.sub,a.n),p:`<p>${a.sub?esc(a.sub)+' · ':''}<span class="cn">${a.tr.length}</span> ${a.tr.length===1?'canción':'canciones'}</p>`})};
-/* carátulas de la tarjeta del centro y sus vecinas (±5: cubre las precargadas fuera de pantalla) */
-window.libLazy=i=>{for(let j=i-5;j<=i+5;j++){const a=ALB[j];if(!a||!a.real)continue;const sec=rail.children[j];if(!sec||sec.dataset.lz)continue;sec.dataset.lz=1;
+/* carátulas solo de la tarjeta del centro y las que se ven a los lados (±3) */
+window.libLazy=i=>{for(let j=i-4;j<=i+4;j++){const a=ALB[j];if(!a||!a.real)continue;const sec=rail.children[j];if(!sec||sec.dataset.lz)continue;sec.dataset.lz=1;
   const ck=ckFor(a),u=ck?coverUrl(ck):null;if(!u)continue;const im=new Image();im.src=u;
   /* se decodifica antes de ponerla (nada de un cuadro vacío); si esa tarjeta ya está a la vista, la carátula se funde sobre la cara diseñada */
   const put=()=>{const f=sec.querySelector('.face');if(!f||!sec.isConnected||f.classList.contains('cv'))return;

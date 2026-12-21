@@ -98,11 +98,9 @@ const fakeLib = (p, n) => p.evaluate(async n => {
     ok('deslizar arriba abre la hoja', s1.sheet && s1.openA === s1.I);
     await p.evaluate(() => closeSheet()); await sleep(700);
 
-    // 7) se dibujan las tarjetas a ±4,6 (las de más de ±3 casi transparentes, precargadas fuera de pantalla); las demás fuera del render
-    const vis = await p.evaluate(() => { const ch = [...rail.children], on = ch.map((e, k) => [k, getComputedStyle(e).display !== 'none']).filter(x => x[1]).map(x => x[0]);
-      const lejos = on.filter(k => Math.abs(k - CAR.pos) > 3.05).map(k => +getComputedStyle(ch[k].firstElementChild).opacity); return { on, pos: CAR.pos, total: ch.length, lejos }; });
-    ok(`visibles ${vis.on.length} de ${vis.total}: [${vis.on.join(',')}] alrededor de ${vis.pos}`, vis.on.length <= 10 && vis.on.every(k => Math.abs(k - vis.pos) <= 4.65));
-    ok(`las precargadas (más de ±3) no se ven: opacidades [${vis.lejos.join(',')}]`, vis.lejos.length > 0 && vis.lejos.every(o => o <= .01));
+    // 7) solo las tarjetas a ±3 se dibujan; las demás fuera del render
+    const vis = await p.evaluate(() => { const ch = [...rail.children], on = ch.map((e, k) => [k, getComputedStyle(e).display !== 'none']).filter(x => x[1]).map(x => x[0]); return { on, pos: CAR.pos, total: ch.length }; });
+    ok(`visibles ${vis.on.length} de ${vis.total}: [${vis.on.join(',')}] alrededor de ${vis.pos}`, vis.on.length <= 7 && vis.on.every(k => Math.abs(k - vis.pos) <= 3.05));
 
     // 8) teclado
     s0 = await st(); await p.keyboard.press('ArrowRight'); await settle(); s1 = await st();
