@@ -4115,7 +4115,21 @@ function infoTick(cur, day, dt) {
   const dd = INF.d[day] || (INF.d[day] = {}); dd[cur.k] = Math.round(((dd[cur.k] || 0) + dt) * 100) / 100;
 }
 function infoPlay(k, day) { const pp = INF.p[day] || (INF.p[day] = {}); pp[k] = (pp[k] || 0) + 1; }
-function infoSave() { try { localStorage.setItem(INF_KEY, JSON.stringify(INF)); } catch (e) {} }
+/* Para que la clave no crezca sin límite (localStorage se comparte con la app real): los días con más de 40 días
+   se juntan en su mes ('YYYY-MM'), que sigue contando en «Este año» y «Siempre»; los conteos por día (p) solo
+   sirven para 7 y 30 días, así que los viejos se borran. */
+function infoCompact() {
+  const lim = ymd(new Date(Date.now() - 40 * 864e5));
+  for (const day of Object.keys(INF.d)) {
+    if (day.length !== 10 || day >= lim) continue;
+    const mo = day.slice(0, 7), to = INF.d[mo] || (INF.d[mo] = {});
+    for (const [k, s] of Object.entries(INF.d[day])) to[k] = Math.round(((to[k] || 0) + s) * 100) / 100;
+    delete INF.d[day];
+  }
+  for (const day of Object.keys(INF.p)) if (day < lim) delete INF.p[day];
+}
+let infoCompacted = false;
+function infoSave() { if (!infoCompacted) { infoCompacted = true; try { infoCompact(); } catch (e) {} } try { localStorage.setItem(INF_KEY, JSON.stringify(INF)); } catch (e) {} }
 let stCur = null, stLastT = 0, stDirty = false;
 function stBegin() { const it = queue[qi], k = keyOf(it); stCur = (!k || k === 'demo') ? null : { k, acc: 0, counted: false, tok: loadTok }; stLastT = audio.currentTime || 0; }
 function stTick() {
