@@ -154,7 +154,7 @@
   .progress { position: fixed; z-index: 4; left: 50%; bottom: calc(126px + env(safe-area-inset-bottom)); width: min(440px, 88vw); margin: 0; transform: translateX(-50%); transition: opacity 1.2s ease; }
   .progress.idle { opacity: 0; pointer-events: none; }   /* escondida = no captura toques: antes era una franja invisible que saltaba la canción */
   .bar { position: relative; height: 34px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
-.bar-wave { position: absolute; left: 0; right: 0; top: 50%; width: 100%; height: 30px; transform: translateY(-50%); display: none; pointer-events: none; }
+.bar-wave { position: absolute; left: 0; right: 0; top: 50%; width: 100%; height: 34px; transform: translateY(-50%); display: none; pointer-events: none; }
   .bar.wave .bar-wave { display: block; }
   .bar.wave .bar-track, .bar.wave .bar-knob { opacity: 0; }
   .bar-track { width: 100%; height: 3px; border-radius: 3px; background: rgba(255,255,255,.2); transition: height .2s; overflow: visible; }
@@ -1290,7 +1290,7 @@ audio.addEventListener('ended', () => {
 
 /* Menú de tres puntitos */
 const menu = $('menu'), menubtn = $('menubtn'); let menuT;
-function openMenu() { menu.classList.add('open'); clearTimeout(menuT); menuT = setTimeout(closeMenu, 7000); requestAnimationFrame(() => menuMore()); }
+function openMenu() { menu.classList.add('open'); buzz(6); clearTimeout(menuT); menuT = setTimeout(closeMenu, 7000); requestAnimationFrame(() => menuMore()); }
 function closeMenu() { menu.classList.remove('open'); }
 menubtn.addEventListener('click', e => { e.stopPropagation(); menu.classList.contains('open') ? closeMenu() : openMenu(); });
 menu.addEventListener('pointerdown', () => { clearTimeout(menuT); menuT = setTimeout(closeMenu, 7000); });
@@ -1374,7 +1374,7 @@ document.addEventListener('pointerup', e => {
   if (menu.classList.contains('open')) { closeMenu(); return; }
   if ($('codebox').classList.contains('show')) return;
   const willPlay = audio.paused;
-  gota(e.clientX, e.clientY, willPlay ? 'var(--accent)' : 'rgba(255,255,255,.8)');
+  gota(e.clientX, e.clientY, willPlay ? 'var(--accent)' : 'rgba(255,255,255,.8)'); buzz(7);
   togglePlay(); if (!seen.tap) markSeen('tap');
 });
 document.addEventListener('pointercancel', () => { tap = null; });
@@ -3865,50 +3865,159 @@ void main(){
   load(null);
 })();
 /* === LETRAS:JS END === */
-/* ===== Barra con forma de onda: sale del análisis que el motor ya hace de la canción.
-   Si una canción no se pudo analizar, se queda la barra fina de siempre. ===== */
+/* ===== Barra de avance premium (v2): tres estilos — «forma» (barras de la canción), «ondulada» (onda que avanza, como Android 13+) y «línea» (la fina de siempre).
+   Un solo lienzo y un solo bucle propio: solo dibuja si la barra se ve, la pestaña está visible y algo cambia o suena. DPR tope 2. ===== */
 (function () {
-  const cv = $('wave'), barEl = $('bar'), g = cv.getContext('2d');
-  let env = null, src = null, W = 0, H = 0, dpr = 1;
+  const cv = $('wave'), barEl = $('bar'), prog = $('prog'), g = cv.getContext('2d');
+  const KEY = 'musica.v2.barra', OK = v => v === 'forma' || v === 'ondulada' || v === 'linea';
+  let style = ''; try { const v = localStorage.getItem(KEY); if (OK(v)) style = v; } catch (e) {}
+  if (style) VER.onda = style !== 'linea';   // «Forma de onda» (VER.onda) y el estilo no se contradicen; la clave vieja no cambia de formato
+  const bez = (x1, y1, x2, y2) => t => {   // curva cúbica tipo CSS
+    if (t <= 0) return 0; if (t >= 1) return 1;
+    let a = 0, b = 1, u = t;
+    for (let i = 0; i < 22; i++) { u = (a + b) / 2; const x = 3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u; if (x < t) a = u; else b = u; }
+    return 3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u * u * u;
+  };
+  const GROW = bez(.05, .7, .1, 1), FLAT = bez(0, 0, 0, 1), POP = bez(.2, .9, .2, 1);
+  const LAMBDA = 28, AMP = 3.3, SPEED = 16, LW = 3.4, GAP = 6, RAMP = 12;   // px CSS: longitud de onda, amplitud, px/s de fase, grosor, hueco al cabezal, rampa
+  let env = null, src = null, W = 0, H = 34, dpr = 1;
+  let amp = 0, ampFrom = 0, ampTo = 0, ampT0 = 0, ampDur = 1, ampDelay = 0, ampCurve = GROW;
+  let phase = 0, mag = 0, shownT = 0, lastCT = -1, lastAt = 0, last = 0, raf = 0, idleSince = 0, casc0 = -1e9, prevMode = '', need = true;
+  let accAt = -1e9, accStr = '', dragP = 0, lastDraw = null;
+  const ST = { n: 0, ms: 0, max: 0 };   // costo medido del dibujo (para la prueba de rendimiento)
+
   function size() {
-    dpr = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth || barEl.clientWidth; H = cv.clientHeight || 30;
-    cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
+    dpr = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth || barEl.clientWidth; H = cv.clientHeight || 34;
+    cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); need = true;
   }
   function build() {
     const tr = (window.AudioEngine && AudioEngine.ready) ? AudioEngine.track : null;
-    if (!tr) { env = src = null; barEl.classList.remove('wave'); return; }
+    if (!tr) { env = src = null; return; }
     if (tr === src) return;
     src = tr; const L = tr.levels || {}, F = tr.frames | 0;
-    if (!F || !L.low || !L.mid) { env = null; barEl.classList.remove('wave'); return; }
+    if (!F || !L.low || !L.mid) { env = null; return; }
     const N = Math.max(40, Math.min(150, Math.round((barEl.clientWidth || 320) / 4)));
     const e = new Float32Array(N); let mx = 0;
     for (let i = 0; i < N; i++) {
       const a = Math.floor(i * F / N), b = Math.max(a + 1, Math.floor((i + 1) * F / N));
-      let acc = 0; for (let k = a; k < b; k++) acc += L.low[k] * .9 + L.mid[k] + (L.high ? L.high[k] * .7 : 0);
-      e[i] = acc / (b - a); if (e[i] > mx) mx = e[i];
+      let s = 0; for (let k = a; k < b; k++) s += L.low[k] * .9 + L.mid[k] + (L.high ? L.high[k] * .7 : 0);
+      e[i] = s / (b - a); if (e[i] > mx) mx = e[i];
     }
-    if (mx <= 0) { env = null; barEl.classList.remove('wave'); return; }
+    if (mx <= 0) { env = null; return; }
     for (let i = 0; i < N; i++) e[i] = Math.pow(e[i] / mx, .8);
-    env = e; barEl.classList.add('wave'); size();
+    env = e; need = true;
   }
-  addEventListener('resize', () => { if (env) size(); });
-  audio.addEventListener('loadedmetadata', () => { env = src = null; barEl.classList.remove('wave'); });
-  window.__drawWave = function (p) {
-    build(); if (!env) return false;
-    if (!W) size(); if (!W) return false;
-    const N = env.length, step = W / N, gap = Math.max(1, step * .34), bw = Math.max(1, step - gap), mid = H / 2;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    for (let i = 0; i < N; i++) {
-      const h = Math.max(2, env[i] * (H - 4));
-      g.fillStyle = ((i + .5) / N <= p) ? 'rgba(255,255,255,.94)' : 'rgba(255,255,255,.24)';
-      g.fillRect(i * step, mid - h / 2, bw, h);
-    }
-    return true;
+  const mode = () => {
+    const s = style || (VER.onda === false ? 'linea' : '');
+    if (s === 'linea') return 'linea'; if (s === 'ondulada') return 'ondulada';
+    return env ? 'forma' : 'ondulada';
   };
+  function accent(now) {   // color de acento de la carátula, aclarado si queda oscuro (contraste sobre el fondo)
+    if (now - accAt < 400 && accStr) return accStr; accAt = now;
+    let v = root.style.getPropertyValue('--accent').trim(); if (!v) v = getComputedStyle(root).getPropertyValue('--accent').trim();
+    let m = /^#([0-9a-f]{6})$/i.exec(v), r = 233, gg = 128, b = 116;
+    if (m) { const n = parseInt(m[1], 16); r = n >> 16; gg = (n >> 8) & 255; b = n & 255; }
+    else if ((m = /^#([0-9a-f]{3})$/i.exec(v))) { r = parseInt(m[1][0], 16) * 17; gg = parseInt(m[1][1], 16) * 17; b = parseInt(m[1][2], 16) * 17; }
+    else if ((m = /rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(v))) { r = +m[1]; gg = +m[2]; b = +m[3]; }
+    const L = (.2126 * r + .7152 * gg + .0722 * b) / 255, f = L < .62 ? (.62 - L) / (1 - L) : 0;
+    r = Math.round(r + (255 - r) * f); gg = Math.round(gg + (255 - gg) * f); b = Math.round(b + (255 - b) * f);
+    return accStr = 'rgb(' + r + ',' + gg + ',' + b + ')';
+  }
+  const sstep = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+
+  function drawWavy(p, ac) {
+    const mid = H / 2, hx = Math.min(W - 3, Math.max(3, p * W)), a = AMP * amp;
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = LW;
+    const end = hx - GAP;
+    if (end > 0) {
+      g.strokeStyle = ac; g.beginPath();
+      for (let x = 0; x <= end + 1.5; x += 2) {
+        const xx = Math.min(x, end), k = sstep(xx / RAMP) * sstep((end - xx) / RAMP);   // arranque y llegada al cabezal suaves
+        const y = mid + a * k * Math.sin(6.283185 * (xx - phase) / LAMBDA);
+        x === 0 ? g.moveTo(xx, y) : g.lineTo(xx, y);
+      }
+      g.stroke();
+    }
+    if (hx + GAP < W) { g.strokeStyle = 'rgba(255,255,255,.24)'; g.beginPath(); g.moveTo(hx + GAP, mid); g.lineTo(W - 1.7, mid); g.stroke(); }
+    const ph = 17 + 7 * mag; g.strokeStyle = '#fff'; g.lineWidth = 4.4 + 1.2 * mag; g.beginPath(); g.moveTo(hx, mid - ph / 2 + 2.2); g.lineTo(hx, mid + ph / 2 - 2.2); g.stroke();
+  }
+  function drawBars(p, ac, now, reduced) {
+    const N = env.length, step = W / N, bw = Math.max(1.6, step * .62), mid = H / 2, hx = Math.min(W - 2, Math.max(2, p * W)), R = 52;
+    const cT = reduced ? 1e9 : now - casc0, pth = new Path2D();
+    for (let i = 0; i < N; i++) {
+      const s = POP((cT - i / N * 400) / 200); if (s <= 0) continue;
+      const xc = (i + .5) * step; let h = Math.max(bw, env[i] * (H - 8));
+      if (mag > .004) { const d = Math.abs(xc - hx) / R; if (d < 1) h *= 1 + .6 * mag * (1 - d) * (1 - d); }
+      h = Math.min(H - 3, h) * s; if (h < bw) h = bw * s;
+      pth.moveTo(xc, mid - h / 2 + bw / 2); pth.lineTo(xc, mid + h / 2 - bw / 2);
+    }
+    g.lineCap = 'round'; g.lineWidth = bw;
+    g.strokeStyle = 'rgba(255,255,255,.26)'; g.stroke(pth);
+    g.save(); g.beginPath(); g.rect(0, 0, hx, H); g.clip(); g.strokeStyle = ac; g.stroke(pth); g.restore();
+    g.strokeStyle = '#fff'; g.lineWidth = 2.4 + 1.2 * mag; g.beginPath(); g.moveTo(hx, mid - (H - 6) / 2); g.lineTo(hx, mid + (H - 6) / 2); g.stroke();
+  }
+  function frame(now) {
+    raf = 0;
+    if (document.hidden) return;
+    build(); const m = mode();
+    barEl.classList.toggle('wave', m !== 'linea');
+    if (m !== prevMode) { if (m === 'forma') casc0 = now; prevMode = m; need = true; }
+    if (m === 'linea') return;
+    const idle = prog.classList.contains('idle');
+    if (idle) { if (!idleSince) idleSince = now; if (now - idleSince > 1400) return; } else idleSince = 0;
+    if (!W) { size(); if (!W) return; }
+    const t0 = performance.now(), dt = Math.min(64, last ? now - last : 16.7); last = now;
+    const red = MOV.reduced(), playing = !audio.paused && !audio.ended, drag = barEl.classList.contains('dragging');
+    // amplitud: crece al sonar (800 ms, 60 ms de retardo) y se aplana al pausar (550 ms)
+    const want = playing ? 1 : 0;
+    if (want !== ampTo) { ampFrom = amp; ampTo = want; ampT0 = now; ampCurve = want ? GROW : FLAT; ampDur = red ? 0 : want ? 800 : 550; ampDelay = red || !want ? 0 : 60; }
+    const k = ampDur ? Math.min(1, Math.max(0, (now - ampT0 - ampDelay) / ampDur)) : 1;
+    amp = ampFrom + (ampTo - ampFrom) * ampCurve(k); const ampBusy = k < 1;
+    if (playing && !red) phase = (phase + SPEED * dt / 1000) % LAMBDA;
+    mag += ((drag ? 1 : 0) - mag) * (1 - Math.exp(-dt / 70));
+    // progreso suave: currentTime avanza a saltos; entre salto y salto se estima con el reloj
+    let p;
+    if (drag) p = Math.min(1, Math.max(0, dragP));
+    else {
+      const ct = audio.currentTime || 0; if (ct !== lastCT) { lastCT = ct; lastAt = now; }
+      if (!playing || Math.abs(ct - shownT) > .6) shownT = ct; else shownT = Math.max(shownT, ct + Math.min(.25, (now - lastAt) / 1000) * (audio.playbackRate || 1));
+      p = audio.duration ? Math.min(1, Math.max(0, shownT / audio.duration)) : 0;
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const ac = accent(now);
+    if (m === 'forma') drawBars(p, ac, now, red); else drawWavy(p, ac);
+    need = false; lastDraw = { p, m };
+    const d = performance.now() - t0; ST.n++; ST.ms += d; if (d > ST.max) ST.max = d;
+    const casc = m === 'forma' && !red && now - casc0 < 640;
+    if (playing || ampBusy || casc || drag || mag > .005 || idle) raf = requestAnimationFrame(frame);
+  }
+  const kick = () => { if (!raf && !document.hidden) raf = requestAnimationFrame(frame); };
+  addEventListener('resize', () => { size(); kick(); });
+  if (window.ResizeObserver) new ResizeObserver(() => { if (cv.clientWidth && cv.clientWidth !== W) { size(); kick(); } }).observe(barEl);
+  document.addEventListener('visibilitychange', () => { last = 0; kick(); });
+  new MutationObserver(kick).observe(prog, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(kick).observe(barEl, { attributes: true, attributeFilter: ['class'] });
+  ['play', 'pause', 'playing', 'seeked', 'durationchange', 'ended'].forEach(ev => audio.addEventListener(ev, kick));
+  audio.addEventListener('loadedmetadata', () => { env = src = null; shownT = 0; need = true; kick(); });
+  addEventListener('audioanalysis', () => { build(); kick(); });
+  // vibración corta al empezar y al soltar el arrastre
+  barEl.addEventListener('pointerdown', () => { buzz(8); });
+  barEl.addEventListener('pointerup', () => { buzz(6); });
+  window.__barraSet = v => {
+    style = OK(v) ? v : ''; try { style ? localStorage.setItem(KEY, style) : localStorage.removeItem(KEY); } catch (e) {}
+    if (style) { VER.onda = style !== 'linea'; verSave(); verApply(); }
+    need = true; kick();
+  };
+  window.__barraEstilo = () => ({ elegido: style, activo: mode() });
+  // gancho de prueba, solo lectura
+  window.__barra = () => ({ modo: mode(), estilo: style, amp, fase: phase, p: lastDraw ? lastDraw.p : 0, mag, hayEnv: !!env, cuadros: ST.n, msMedio: ST.n ? ST.ms / ST.n : 0, msMax: ST.max, corriendo: !!raf, W, H, dpr });
+  window.__barraReset = () => { ST.n = 0; ST.ms = 0; ST.max = 0; };
+  // renderProgress lo llaman la barra fina, el tick y el arrastre: aquí solo se anota el dedo y se despierta el bucle
+  renderProgress = (function (plain) {
+    return function (p) { plain(p); if (seeking) dragP = p; kick(); };
+  })(renderProgress);
+  size(); kick();
 })();
-renderProgress = (function (plain) {
-  return function (p) { $('fill').style.width = (p * 100) + '%'; $('knob').style.left = (p * 100) + '%'; if (window.__drawWave) window.__drawWave(p); };
-})(renderProgress);
 
 /* ===== Panel inferior: "A continuación" (cola) y "Ecualizador" ===== */
 const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -4180,9 +4289,13 @@ function renderAjustes() {
     '<div class="ps-note">El primero (arcoíris) = el color sale de la carátula de cada canción.</div>' +
     '<div class="eqh">Pantalla</div>' +
       tg('particulas', VER.particulas, 'Partículas', 'Apagarlas también ahorra batería.') + tg('caratula', VER.caratula, 'Carátula', 'La portada en el centro.') +
-      tg('onda', VER.onda, 'Forma de onda', 'La barra de avance dibuja la canción. Apagada queda una línea fina.') + tg('fondo', VER.fondo, 'Fondo de color', 'Las manchas de color que salen de la carátula.') +
+      '<div class="ajs">Estilo de la barra</div><div class="eqg">' + [['forma', 'Forma de onda'], ['ondulada', 'Ondulada'], ['linea', 'Línea']].map(([k, l]) => chip('barra', k, ((window.__barraEstilo && __barraEstilo().elegido) || (window.__barraEstilo && __barraEstilo().activo)) === k, l)).join('') + '</div>' +
+      '<div class="ps-note">Forma de onda dibuja la canción (si no se pudo analizar, sale la ondulada). Ondulada: la parte que ya sonó ondula mientras suena y se aplana al pausar. Línea: la barra fina de siempre.</div>' +
+      tg('fondo', VER.fondo, 'Fondo de color', 'Las manchas de color que salen de la carátula.') +
       tg('tiempos', VER.tiempos, 'Tiempos', 'Minuto actual y duración debajo de la barra.') +
       tg('calidad', VER.calidad, 'Calidad del archivo', 'Debajo del artista: sin pérdida, FLAC, kbps…') +
+    '<div class="eqh">Efectos visuales</div><div class="eqg">' + [['cine', 'Cinematográfico'], ['equi', 'Equilibrado'], ['ligero', 'Ligero']].map(([k, l]) => chip('efx', k, (EFX || ['cine', 'equi', 'ligero'][Math.min(2, liteLvl)]) === k, l)).join('') + '</div>' +
+    '<div class="ps-note">Cinematográfico: todo el brillo, la profundidad y las partículas. Equilibrado: menos partículas y sin desenfoques animados. Ligero: lo mínimo, para ahorrar batería. Si la app se traba, baja sola de nivel.</div>' +
     '<div class="eqh">Sonido</div><div class="ajs">Paso entre canciones</div><div class="eqg">' +
       [['corte', 'Corte seco'], ['suave', 'Suave'], ['larga', 'Fundido largo']].map(([k, l]) => chip('tr', k, VER.transicion === k, l)).join('') + '</div>' +
     '<div class="ajs">Crossfeed para in-ear</div><div class="eqg">' + [['no', 'Apagado'], ['suave', 'Suave'], ['medio', 'Medio']].map(([k, l]) => chip('xf', k, VER.crossfeed === k, l)).join('') + '</div>' +
@@ -4236,6 +4349,13 @@ $('psB').addEventListener('click', e => {
     const k = x.dataset.ver;
     if (k === 'tuMusica') { try { localStorage.setItem('msh.tuMusicaPrimero', tuMusicaPrimero() ? '0' : '1'); } catch (e2) {} try { parent.postMessage({ type: 'msh-setting', k: 'tuMusica' }, '*'); } catch (e2) {} }
     else { VER[k] = !VER[k]; verSave(); verApply(); kickViz(); }
+  }
+  else if ((x = t.closest('[data-barra]'))) { window.__barraSet(x.dataset.barra); }
+  else if ((x = t.closest('[data-efx]'))) {
+    const v = x.dataset.efx, n = v === 'cine' ? 0 : v === 'equi' ? 1 : 2;
+    try { localStorage.setItem('musica.v2.efectos', v); } catch (e2) {}
+    EFX = v; LITE_BASE = n; setLite(n, 'ajuste manual');
+    try { localStorage.removeItem('musica.ligeroAuto'); } catch (e2) {}   // lo elegido a mano manda sobre una bajada automática vieja
   }
   else if ((x = t.closest('[data-tr]'))) { VER.transicion = x.dataset.tr; verSave(); }
   else if ((x = t.closest('[data-xf]'))) { E.setCrossfeed(x.dataset.xf); }
