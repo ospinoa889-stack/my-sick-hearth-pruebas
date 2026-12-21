@@ -11,7 +11,21 @@
   @property --accent { syntax: '<color>'; inherits: true; initial-value: #e98074; }
   @property --bg { syntax: '<color>'; inherits: true; initial-value: #120c1c; }
 
+  /* === MOVIMIENTO (v2) === un solo sistema de movimiento para toda la app (Material 3 Expressive). Resortes horneados con masa 1: --m-spring k=380 z=.8 (460 ms, pasa 1,4 %), --m-fast k=800 z=.6 (400 ms, rebota 9 %), --m-std k=700 z=.9 (260 ms, sin rebote), --m-slow k=200 z=.8 (610 ms). Usar cada curva con su duración -d. */
   :root {
+    --m-spring:linear(0,0.047,0.149,0.279,0.415,0.539,0.653,0.749,0.824,0.884,0.93,0.961,0.984,0.999,1.008,1.012,1.014,1.014,1.013,1.011,1.009,1.008,1.006,1.004,1.003,1.002,1.001,1.001,1);
+    --m-spring-d:460ms;
+    --m-fast:linear(0,0.065,0.208,0.393,0.573,0.735,0.868,0.971,1.037,1.075,1.091,1.092,1.082,1.067,1.05,1.033,1.019,1.008,1,0.995,0.992,0.991,0.992,0.993,0.995,0.996,0.998,0.999,1,1,1);
+    --m-fast-d:400ms;
+    --m-std:linear(0,0.047,0.146,0.263,0.387,0.504,0.607,0.696,0.769,0.825,0.872,0.908,0.935,0.955,0.97,0.98,0.988,0.993,0.996,0.999,1,1.001,1);
+    --m-std-d:260ms;
+    --m-slow:linear(0,0.039,0.127,0.239,0.361,0.481,0.59,0.687,0.767,0.834,0.887,0.928,0.958,0.98,0.995,1.005,1.011,1.014,1.015,1.014,1.013,1.011,1.01,1.008,1.006,1.005,1.004,1.003,1.002,1.001,1);
+    --m-slow-d:610ms;
+    --m-emph:cubic-bezier(.2,0,0,1);
+    --m-decel:cubic-bezier(.05,.7,.1,1);
+    --m-accel:cubic-bezier(.3,0,.8,.15);
+    --m-fx:cubic-bezier(.34,.8,.34,1);
+    --m-fx-d:200ms;
     --text: #fff;
     --muted: rgba(255,255,255,.62);
     /* sin transición de colores en :root: recalculaba el estilo de toda la página en cada cuadro justo al cambiar de canción (los tirones) */
@@ -966,7 +980,11 @@ let currentUrl = null, coverUrl = null;
 /* === LIGERO START === modo ligero para celulares: menos píxeles y puntos, sin desenfoques animados.
    localStorage 'musica.ligero' = '0' o '1' lo fuerza; si los fotogramas van lentos pasa solo al nivel 2 (y lo recuerda). */
 let LITE_BASE = 0;   // nivel propio del aparato, sin contar lo que se bajó solo: así se puede recuperar
-const LITE = (() => { try { const f = localStorage.getItem('musica.ligero'); if (f === '0' || f === '1') return LITE_BASE = +f; } catch (e) {}
+/* EFX (v2): nivel elegido en Ajustes → Efectos visuales ('musica.v2.efectos'): cine = 0, equi = 1, ligero = 2. Si no se ha elegido, sigue la detección de antes. */
+const EFX_OK = v => v === 'cine' || v === 'equi' || v === 'ligero';
+let EFX = (() => { try { const v = localStorage.getItem('musica.v2.efectos'); if (EFX_OK(v)) return v; } catch (e) {} return ''; })();
+const LITE = (() => { if (EFX) { LITE_BASE = EFX === 'cine' ? 0 : EFX === 'equi' ? 1 : 2; let a = 0; try { a = +localStorage.getItem('musica.ligeroAuto') || 0; } catch (e) {} return Math.max(a, LITE_BASE); }
+  try { const f = localStorage.getItem('musica.ligero'); if (f === '0' || f === '1') return LITE_BASE = +f; } catch (e) {}
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
   let a = 0; try { a = +localStorage.getItem('musica.ligeroAuto') || 0; } catch (e) {}
   LITE_BASE = (phone || (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4) ? 1 : 0;
@@ -1105,6 +1123,9 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); togglePlay(); }
 });
 function togglePlay() { audio.paused ? audio.play() : audio.pause(); }
+/* === MOVIMIENTO (v2) === el mismo resorte que la app de inicio: MOV.spring(k, z) da un paso con masa 1 y devuelve true al asentarse. */
+const MOV = { spring(k, z) { const c = 2 * z * Math.sqrt(k); return (s, to, dt) => { dt = Math.min(Math.max(dt, 0), .064); let n = Math.max(1, Math.ceil(dt / .004)); const h = dt / n; while (n--) { const a = -k * (s.x - to) - c * s.v; s.v += a * h; s.x += s.v * h; } return Math.abs(s.x - to) < 1e-3 && Math.abs(s.v) < .01; }; },
+  reduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches };
 const buzz = ms => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) {} };   // sin un toque previo, Chrome bloquea la vibración y deja un aviso
 const fmt = s => !isFinite(s) ? '0:00' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
