@@ -4,6 +4,7 @@
 //  - hacia arriba abre el reproductor; un toque también; el botón de pausa sigue pausando sin abrirlo
 //  - con una sola canción en la cola, deslizar no rompe nada: vuelve a su lugar con la misma canción
 //  - «Reproducir después» en la hoja de un disco: lo mete entero tras lo que suena (sin cortarlo); si no suena nada, lo reproduce
+//  - Seguir escuchando: al abrir, la última canción (musica.ultimo, solo se lee) sale abajo en pausa; play la retoma desde su punto
 //  - índice A–Z de Tu música: aparece al bajar a la lista, salta a la letra con burbuja; no sale con menos de 30 filas ni en otras hojas
 // Uso: node tests/gestos.test.js   (desde la raíz del proyecto). Sale con 1 si algo falla.
 const { chromium } = require('playwright');
@@ -106,6 +107,34 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/p
   const c1 = await cola(), av = await p.evaluate(() => document.getElementById('toast').textContent);
   ok(`con algo sonando, el disco entra justo después sin cortarla («${av}»): ${c1[0].slice(0, 8).join(', ')}…`,
     c1[1] === 0 && c1[0].length === 12 && c1[0][0] === 'Disco 1' && c1[0].slice(1, 7).every(x => x === 'Disco 2') && c1[0].slice(7).every(x => x === 'Disco 1') && /6 canciones/.test(av));
+
+  // Seguir escuchando, en una app «recién abierta» (otra página: aquí todavía no sonó nada)
+  {
+    await p.evaluate(() => libStop()); await sleep(300);   // la otra página no debe seguir guardando su canción mientras tanto
+    const q = await ctx.newPage(), e2 = []; q.on('pageerror', e => e2.push(e.message || String(e)));
+    await q.goto(base); await sleep(900); await q.mouse.click(206, 457); await sleep(1100); await q.mouse.click(206, 457);
+    await q.waitForFunction(() => document.getElementById('home').classList.contains('on'), null, { timeout: 15000 }); await sleep(500);
+    const arma = () => q.evaluate(async () => { const tracks = [], norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      for (let i = 0; i < 4; i++) { const aa = 'Artista ' + i, al = 'Álbum ' + i, k = 'a|' + norm(aa) + '|' + norm(al); for (let j = 0; j < 5; j++) tracks.push({ p: `R/${i}/${j + 1}.mp3`, s: 9, m: 1, t: 'Pista ' + (j + 1) + ' de ' + al, a: aa, aa, al, n: j + 1, dn: 0, d: 40, k, q: null, cm: 3, ov: 2 }) }
+      LIB.tracks = tracks; libRebuild(); const f = new File([await (await fetch('tests/fixtures/prueba1.mp3')).blob()], 'prueba1.mp3', { type: 'audio/mpeg' }); LIB.files = new Map(tracks.map(t => [t.p, f])) });
+    await arma();
+    const barra = () => q.evaluate(() => ({ on: document.getElementById('mini').classList.contains('on'), t: document.querySelector('#mini b').textContent, s: document.querySelector('#mini .mt span').textContent }));
+    await q.evaluate(() => { localStorage.removeItem('musica.ultimo'); libResumeCheck() }); await sleep(300);
+    ok('sin una última canción guardada no aparece nada', !(await barra()).on);
+    await q.evaluate(() => { localStorage.setItem('musica.ultimo', JSON.stringify({ k: 'no/existe.mp3', t: 30 })); libResumeCheck() }); await sleep(300);
+    ok('si la última ya no está en tu música, tampoco', !(await barra()).on);
+    await q.evaluate(() => { localStorage.setItem('musica.ultimo', JSON.stringify({ k: 'R/2/3.mp3', t: 25 })); libResumeCheck() }); await sleep(400);
+    const b1 = await barra();
+    ok(`al abrir sale abajo «${b1.t}» · «${b1.s}», en pausa`, b1.on && b1.t === 'Pista 3 de Álbum 2' && /^Seguir escuchando · Artista 2$/.test(b1.s) && await q.evaluate(() => document.querySelector('#mini .mp').getAttribute('aria-label') === 'Seguir escuchando'));
+    await q.click('#mini .mx'); await sleep(400);
+    ok('la X la esconde sin tocar lo guardado', !(await barra()).on && await q.evaluate(() => JSON.parse(localStorage.getItem('musica.ultimo')).k === 'R/2/3.mp3'));
+    await q.evaluate(() => { RES = null; libResumeCheck() }); await sleep(300);
+    await q.click('#mini .mp'); await sleep(3200);
+    const r = await q.evaluate(() => { const w = document.querySelector('#player iframe').contentWindow, a = w.document.getElementById('audio'); return { t: a.currentTime, paused: a.paused, title: w.document.getElementById('title').textContent, cola: w.eval('[queue.map(x => x.meta && x.meta.t), qi]') } });
+    ok(`play la retoma desde su punto (${r.t.toFixed(1)} s) con su disco como cola (${r.cola[0].length} pistas, va la ${r.cola[1] + 1})`, !r.paused && r.t > 24 && r.t < 32 && r.title === 'Pista 3 de Álbum 2' && r.cola[0].length === 5 && r.cola[1] === 2);
+    ok('sin errores de JavaScript (app recién abierta) ' + e2.join(' | '), !e2.length);
+    await q.close();
+  }
   ok('sin errores de JavaScript ' + errs.join(' | '), !errs.length);
 
   await b.close(); srv.close();

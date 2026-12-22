@@ -2219,7 +2219,7 @@ mini.innerHTML='<span class="mc"></span><div class="mt"><b></b><span></span></di
 function stopAll(){if(frame)frame.contentWindow.postMessage({type:'msh-media-act',action:'stop'},'*');miniSet({title:'',artist:'',playing:false,p:''});nowB.dataset.t='';nowB.classList.remove('on');
   if('mediaSession' in navigator){try{navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none'}catch(e){}}}
 window.libStop=stopAll;
-function miniShow(){const on=!!(sent&&mini.dataset.t)&&!player.classList.contains('on');mini.classList.toggle('on',on);document.getElementById('home').classList.toggle('mini',on)}
+function miniShow(){const on=!!((sent&&mini.dataset.t)||RES)&&!player.classList.contains('on');mini.classList.toggle('on',on);document.getElementById('home').classList.toggle('mini',on)}
 function miniSet(d){const prevT=mini.dataset.t||'';
   mini.dataset.t=d.title||'';mini.querySelector('b').textContent=d.title||'';mini.querySelector('.mt span').textContent=d.artist||'';
   nowPlaying=!!d.playing;const mp=mini.querySelector('.mp');mp.innerHTML=nowPlaying?'<svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zm6.4 0H17v14h-3.6z"/></svg>':'<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>';mp.setAttribute('aria-label',nowPlaying?'Pausar':'Reproducir');
@@ -2250,9 +2250,27 @@ function miniEnd(e){if(MS.x0===null)return;const ax=MS.ax,dx=MS.dx,dy=MS.dy,dt=M
       if(frame)frame.contentWindow.postMessage({type:'msh-media-act',action:nx?'nexttrack':'previoustrack'},'*');MOV.hap(6);
       MS.pend=nx?64:-64;MS.tm=setTimeout(()=>miniIn(nx?-64:64),750)}   /* no cambió (una sola canción en la cola): vuelve por donde se fue */
     else miniBack();return}
-  if(dy<-36||(dy<-16&&-dy/dt>.35)){MOV.hap(6);openPlayer()}}
+  if(dy<-36||(dy<-16&&-dy/dt>.35)){MOV.hap(6);if(RES)resGo(true);else openPlayer()}}
 mini.addEventListener('pointerup',miniEnd);mini.addEventListener('pointercancel',miniEnd);
 mini.addEventListener('click',e=>{if(performance.now()-MS.sw<400){MS.sw=0;e.stopImmediatePropagation();e.preventDefault()}},true);   /* tras deslizar no cuenta como toque */
+/* Seguir escuchando: al abrir la app, la última canción que sonaba aparece abajo, en pausa y con su avance (la guarda el reproductor
+   en musica.ultimo; aquí solo se lee). Play la retoma desde su punto, con su disco como cola; tocar la barra o deslizarla hacia
+   arriba, además, abre el reproductor; la X la esconde. Como en Spotify o Apple Music. */
+var RES=null;
+window.libResumeCheck=()=>{if(sent||RES)return;let r=null;try{r=JSON.parse(localStorage.getItem('musica.ultimo')||'null')}catch(e){}
+  const lt=r&&r.k&&r.t>20&&libByP().get(r.k);if(!lt)return;
+  RES={lt,t:r.t};mini.classList.add('res');mini.dataset.t=lt.t||'';mini.querySelector('b').textContent=lt.t||'';
+  mini.querySelector('.mt span').textContent='Seguir escuchando'+((lt.a||lt.aa)?' · '+(lt.a||lt.aa):'');
+  const ck=trackCk(lt),u=ck&&coverUrl(ck),mc=mini.querySelector('.mc');mc.style.backgroundImage=u?'url('+u+')':'';mc.style.setProperty('--h',hue(lt.k||lt.t||'x'));
+  const mp=mini.querySelector('.mp');mp.innerHTML='<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>';mp.setAttribute('aria-label','Seguir escuchando');
+  mini.querySelector('.mbar u').style.transform='scaleX('+(lt.d?Math.min(1,r.t/lt.d):0).toFixed(3)+')';miniShow()};
+function resOff(){if(!RES)return;RES=null;mini.classList.remove('res')}
+function resGo(open){const R=RES;if(!R)return;resOff();
+  const al=ALB.find(a=>a.real&&!a.pl&&a.tr.some(t=>t.p===R.lt.p)),L=(al?al.tr:[R.lt]).filter(t=>t&&t.p);
+  libPlay(L.map(t=>({id:'f:'+t.p,t:t.t,a:t.a||t.aa||'',al:t.al||'',p:t.p,d:t.d})),'f:'+R.lt.p);if(open)openPlayer()}
+mini.addEventListener('click',e=>{if(!RES)return;e.stopImmediatePropagation();MOV.hap(6);
+  if(e.target.closest('.mx')){resOff();mini.dataset.t='';miniShow();return}
+  resGo(!e.target.closest('.mp'))},true);
 const nowB=document.createElement('button');nowB.id='now';nowB.setAttribute('aria-label','Volver a lo que suena');nowB.innerHTML='<i></i><span></span>';deck.appendChild(nowB);document.getElementById('home').appendChild(mini);
 function warm(cold){const nu=!frame;if(nu){frame=document.createElement('iframe');frame.name='msh-embed';frame.srcdoc=window.__reproductorHTML();frame.allow='autoplay; fullscreen; clipboard-read; clipboard-write';frame.title='Reproductor';frame.addEventListener('load',vista);player.appendChild(frame)}
   /* precalentado en reposo (cold=1): ya cargado y sin nada sonando, el reproductor oculto se congela (content-visibility) para que sus
@@ -2309,7 +2327,7 @@ window.libQueueMany=(ps,next)=>{const BP=libByP(),L=ps.map(p=>BP.get(p)).filter(
   frame.contentWindow.postMessage({type:'msh-enqueue',next:!!next,meta:M},'*');
   toast(M.length===1?'Sonará después de esta canción':M.length+' canciones sonarán después de esta')};
 window.libPlay=async(list,id,opts)=>{
-  const real=list.filter(t=>t.p);if(!real.length)return;
+  const real=list.filter(t=>t.p);if(!real.length)return;if(window.resOff)resOff();
   if(!await permitted({list:real.map(t=>t.p),offer:true})){toast('Sin permiso no puedo leer la carpeta. Vuelve a tocar la canción y elige «Permitir».');return}
   /* solo se abre el archivo tocado (con su .lrc/.txt a la vez); el resto de la cola lo pide el reproductor cuando toca (msh-need) */
   const idx=Math.max(0,real.findIndex(t=>t.id===id)),t0=real[idx],my=++playTok;let e0=null;
@@ -3031,7 +3049,7 @@ window.GD=GD;window.__gd={GDC,gdDownload,gdcHas,gdAuth,gdNet,gdConnect,gdOpen};
     LIB.tracks=(tracks||[]).map(cleanMeta);covers.forEach(([k,v])=>LIB.covers.set(k,v));await repLoad();
     await gdBoot();
   }catch(e){console.warn('Biblioteca sin guardado (IndexedDB no disponible):',e)}
-  rebuild();if(I===0)setI(0,true);letrasEncolar();setTimeout(enrich,4000);repSuggest().then(c=>c&&rebuild())})();
+  rebuild();if(I===0)setI(0,true);window.libResumeCheck&&libResumeCheck();letrasEncolar();setTimeout(enrich,4000);repSuggest().then(c=>c&&rebuild())})();
 /* === YOUTUBE:JS START ===
    Búsqueda «Online · YouTube» debajo de tu música.
    - La clave (API key) la pegas tú: se guarda en localStorage 'msh.ytKey', nunca en el código.

@@ -72,6 +72,7 @@ También dice qué se aplicó en la app.
 | 11 | **Hoja de un álbum**: portada chica junto al título, porque la hoja tapa la tarjeta. |
 | 2, 3 (menús de 150–250 ms) | El menú de los tres puntitos nace desde el botón: 180 ms, de 0,92 a 1, con origen en la esquina del botón. |
 | 12 | **Reproducir después** en cada disco o lista: un botón redondo junto a Aleatorio mete el disco entero tras lo que suena. |
+| 13 (personalizar) | **Seguir escuchando**: al abrir la app, la última canción aparece abajo en pausa y con su avance. Play la retoma donde ibas, como en Spotify o Apple Music. |
 | 1, 8 | Explorar entra en cascada de 24 ms entre tarjetas, solo en Cinematográfico y solo al abrir, no al borrar lo escrito. |
 | 1 | Reproductor: el título largo se desliza a 36 px/s, con pausas, en vez de cortarse. Con «reducir movimiento» se queda quieto. |
 

@@ -98,3 +98,9 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
   gpu.test.js («Fundido largo» con el reproductor cerrado) usaba las canciones 1 y 2 del mismo disco falso, que ahora pasan sin
   fundido a propósito. Se cambió para que use dos discos distintos: así sigue probando lo que pretendía, que el fundido funcione con
   el reproductor cerrado. La prueba no se debilitó: el mínimo pedido sigue en < 0,2 y dio 0,00.
+- Seguir escuchando: al abrir la app, si `musica.ultimo` (lo escribe el reproductor; aquí solo se lee, el formato no cambia) apunta a
+  una canción de Tu música, la barra de abajo la muestra en pausa, con su avance y «Seguir escuchando · artista». Play la retoma desde
+  su punto (lo hace `posStart` del reproductor), con su disco como cola. Tocar la barra o deslizarla hacia arriba, además, abre el
+  reproductor. La X la esconde sin borrar lo guardado. Va en gestos.test.js (24), en una página «recién abierta».
+  Se probó si la canción de prueba del reproductor precalentado «gastaba» la oportunidad de retomar (`posFirst`): no la gasta, porque
+  con y sin cambio retoma en 28 s. El cambio se revirtió y el reproductor quedó igual.
