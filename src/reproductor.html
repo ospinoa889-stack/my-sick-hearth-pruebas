@@ -1257,13 +1257,23 @@ audio.addEventListener('pause', () => { document.body.classList.remove('playing'
 /* el final de la canción se apaga suave y la siguiente entra suave: sin chasquido ni silencio brusco */
 let tailFading = false;
 const TRANS = { corte: [0, 0], suave: [1.1, 450], larga: [4, 1600] };   // [segundos de salida, ms de entrada]
+/* canciones seguidas del mismo disco (la 3 y luego la 4, sin aleatorio): sin el fundido de salida, como hacen Poweramp o MusicBee.
+   En discos en vivo o conceptuales la música pasa de una pista a la otra y el fundido la hundía en cada cambio. Queda un fundido
+   mínimo (0,12 s al salir y 40 ms al entrar) solo para que no suene un chasquido. */
+function pegadas() {
+  if (shuffle || queue.length < 2) return false;
+  const a = (queue[qi] || {}).meta, j = pickNext(), b = j !== qi && (queue[j] || {}).meta;
+  if (!a || !b || !a.k || a.k !== b.k || !(a.n > 0) || !(b.n > 0)) return false;
+  const da = a.dn || 1, db = b.dn || 1;
+  return (db === da && b.n === a.n + 1) || (db === da + 1 && b.n === 1);   // la siguiente, o la primera del disco siguiente
+}
 audio.addEventListener('timeupdate', () => {
   if (!audio.duration || seeking || audio.paused || tailFading || repeat === 'one' || queue.length < 2) return;
   const left = audio.duration - audio.currentTime;
   /* falta poco (20 s como mucho): la siguiente tiene que estar ya abierta sí o sí (aunque la precarga normal se haya negado), porque con la
      app en segundo plano no hay tiempo para ir a buscarla cuando esta termine */
   if (left > 0 && left < Math.min(20, audio.duration * .15) && nearSrc !== audio.src) { nearSrc = audio.src; const j = pickNext(); if (j !== qi) prepIndex(j, true); }
-  const tail = (TRANS[VER.transicion] || TRANS.suave)[0];
+  const tail = pegadas() ? .12 : (TRANS[VER.transicion] || TRANS.suave)[0];
   if (tail && left > 0 && left < tail && !document.hidden) { tailFading = true; fadeVolume(0, Math.max(150, left * 900)); }
 });
 let nearSrc = '';
@@ -1291,11 +1301,12 @@ audio.addEventListener('pause', () => keep.off(900));
 audio.addEventListener('ended', () => keep.off(6000));   // si de verdad no viene otra canción
 audio.addEventListener('seeking', () => { if (tailFading) { tailFading = false; fadeVolume(baseVol, 200); } });
 audio.addEventListener('ended', () => {
+  const peg = pegadas();
   tailFading = false;
   if (repeat === 'one' || queue.length < 2) { audio.currentTime = 0; audio.volume = baseVol; if (repeat !== 'off') audio.play().catch(() => {}); return; }
   const last = !shuffle && qi === queue.length - 1;
   if (last && repeat === 'off') { audio.volume = baseVol; playIndex(0, false); return; }
-  const fin = (TRANS[VER.transicion] || TRANS.suave)[1];
+  const fin = peg ? 40 : (TRANS[VER.transicion] || TRANS.suave)[1];
   audio.volume = fin ? 0 : baseVol; Promise.resolve(playNextOk(pickNext())).then(() => { if (fin) fadeVolume(baseVol, fin); });
 });
 

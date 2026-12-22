@@ -90,3 +90,11 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
 - Arranque a 4× más lento, comparado con 7e54ac2: los scripts cuestan lo mismo (±8 ms) y el parseo +21 ms. El primer dibujo sigue en
   ~1 s. Los `LayoutView::HitTest` de 189 ms de la traza son el primer acomodo de la página, una sola vez: después de arrancar,
   `elementFromPoint` tarda menos de 1 ms en cada pantalla.
+- Paso entre canciones: entre canciones seguidas del mismo disco (n → n+1, o la última de un disco → la 1 del siguiente) y sin
+  aleatorio, no hay fundido de salida. Queda uno mínimo, 0,12 s al salir y 40 ms al entrar, contra el chasquido. Es lo que hacen
+  Poweramp y MusicBee: en discos en vivo o conceptuales el fundido de 1,1 s hundía la música en cada cambio. Sin número de pista o
+  entre discos distintos, todo sigue igual. La app pasa ahora `n` y `dn` en la cola (libPlay y qMeta). Va en pulido.test.js (14):
+  el reproductor está dentro de un marco, porque fuera de uno ignora los mensajes de la cola.
+  gpu.test.js («Fundido largo» con el reproductor cerrado) usaba las canciones 1 y 2 del mismo disco falso, que ahora pasan sin
+  fundido a propósito. Se cambió para que use dos discos distintos: así sigue probando lo que pretendía, que el fundido funcione con
+  el reproductor cerrado. La prueba no se debilitó: el mínimo pedido sigue en < 0,2 y dio 0,00.

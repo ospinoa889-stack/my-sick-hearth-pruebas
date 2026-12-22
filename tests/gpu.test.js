@@ -48,10 +48,11 @@ const fakeLib = (p, n) => p.evaluate(async n => {
     await ctx.addInitScript(CONTAR);
     await ctx.addInitScript(() => { try { const o = JSON.parse(localStorage.getItem('musica.ajustes') || '{}'); o.transicion = 'larga'; localStorage.setItem('musica.ajustes', JSON.stringify(o)) } catch (e) {} });
     const { p, errs } = await boot(ctx, 'cine'); await fakeLib(p, 4); await sleep(400);
-    await p.evaluate(async () => { const t = LIB.tracks;
+    /* dos canciones de discos distintos: entre seguidas del mismo disco (1 → 2) ya no hay fundido a propósito (pulido.test.js) */
+    await p.evaluate(async () => { const t = LIB.tracks, u = t.find(x => x.k !== t[0].k);
       const f1 = new File([await (await fetch('tests/fixtures/prueba1.mp3')).blob()], 'prueba1.mp3', { type: 'audio/mpeg' }), f2 = new File([await (await fetch('tests/fixtures/prueba2.flac')).blob()], 'prueba2.flac', { type: 'audio/flac' });
-      LIB.files = new Map([[t[0].p, f1], [t[1].p, f2]]);
-      await libPlay([{ id: 'f:' + t[0].p, p: t[0].p, t: 'Uno', a: 'A', al: 'X', d: 60 }, { id: 'f:' + t[1].p, p: t[1].p, t: 'Dos', a: 'A', al: 'X', d: 60 }], 'f:' + t[0].p); });
+      LIB.files = new Map([[t[0].p, f1], [u.p, f2]]);
+      await libPlay([{ id: 'f:' + t[0].p, p: t[0].p, t: 'Uno', a: 'A', al: 'X', d: 60 }, { id: 'f:' + u.p, p: u.p, t: 'Dos', a: 'A', al: 'X', d: 60 }], 'f:' + t[0].p); });
     await p.waitForFunction(() => { const w = document.querySelector('#player iframe').contentWindow, a = w && w.document.getElementById('audio'); return a && a.currentTime > .3 }, null, { timeout: 15000 }).catch(() => {});
     const A = () => p.evaluate(() => { const w = document.querySelector('#player iframe').contentWindow, a = w.document.getElementById('audio');
       return { t: a.currentTime, vol: a.volume, paused: a.paused, title: w.document.getElementById('title').textContent, oc: !!w.__oculto, pr: { ...w.__pr } } });

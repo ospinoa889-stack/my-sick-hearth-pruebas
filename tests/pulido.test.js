@@ -1,6 +1,7 @@
 // Pulido del reproductor.
 //  - título largo: se desliza (Web Animations, pausas fijas) en vez de cortarse; corto: quieto; con «reducir movimiento»: cortado
 //  - sin el recuadro gris de Chrome al tocar
+//  - paso entre canciones: seguidas del mismo disco (3 → 4) sin el fundido de salida; de discos distintos o salteadas, con fundido
 // Uso: node tests/pulido.test.js   (desde la raíz del proyecto). Sale con 1 si algo falla.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -10,6 +11,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/p
 
 (async () => {
   const srv = http.createServer((q, r) => { const p = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]));
+    if (q.url === '/host.html') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<!doctype html><body style="margin:0"><iframe id="f" src="/src/reproductor.html" allow="autoplay" style="width:412px;height:915px;border:0"></iframe>'); }   // el reproductor dentro de un marco, como en la app
     if (!p.startsWith(ROOT) || !fs.existsSync(p) || !fs.statSync(p).isFile()) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
@@ -45,6 +47,31 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/p
       ok(`con «reducir movimiento» el título largo no se mueve: se corta con «…» (${r.el})`, !r.mq && r.n === 0 && r.el === 'ellipsis');
     }
     ok('sin errores de JavaScript ' + errs.join(' | '), !errs.length);
+    await ctx.close();
+  }
+  // paso entre canciones, con el reproductor dentro de un marco (así recibe la cola por mensaje, como desde el inicio)
+  {
+    const ctx = await b.newContext({ viewport: { width: 412, height: 915 } }); const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(url.replace('/src/reproductor.html', '/host.html')); await sleep(1500);
+    const fr = p.frames().find(f => /reproductor/.test(f.url()));
+    const paso = async (m1, m2) => {
+      await p.evaluate(async ([m1, m2]) => { const f = new File([await (await fetch('/tests/fixtures/prueba1.mp3')).blob()], 'prueba1.mp3', { type: 'audio/mpeg' });
+        document.getElementById('f').contentWindow.postMessage({ type: 'msh-play', files: [f, f], meta: [Object.assign({ p: 'x/1.mp3', t: 'Una' }, m1), Object.assign({ p: 'x/2.mp3', t: 'Otra' }, m2)], index: 0, shuffle: false }, '*') }, [m1, m2]);
+      await fr.waitForFunction(() => !audio.paused && audio.duration > 2 && document.getElementById('title').textContent === 'Una', null, { timeout: 10000 });
+      await fr.evaluate(() => { audio.currentTime = audio.duration - .8 }); await sleep(450);
+      const r = await fr.evaluate(() => ({ cae: tailFading, vol: +audio.volume.toFixed(2), peg: pegadas() }));
+      await fr.evaluate(() => { audio.pause(); document.getElementById('title').textContent = '' }); return r };
+    const d1 = await paso({ k: 'a|x|disco', n: 3, dn: 1 }, { k: 'a|x|disco', n: 4, dn: 1 });
+    ok(`pista 3 → 4 del mismo disco: a 0,8 s del final todavía no se apaga (volumen ${d1.vol})`, d1.peg && !d1.cae && d1.vol > .5);
+    const d2 = await paso({ k: 'a|x|disco', n: 3 }, { k: 'a|x|otro', n: 4 });
+    ok(`de un disco a otro: se apaga como siempre (volumen ${d2.vol})`, !d2.peg && d2.cae && d2.vol < .9);
+    const d3 = await paso({ k: 'a|x|disco', n: 3 }, { k: 'a|x|disco', n: 7 });
+    ok('mismo disco pero salteada (3 → 7): con fundido', !d3.peg && d3.cae);
+    const d4 = await paso({ k: 'a|x|disco', n: 12, dn: 1 }, { k: 'a|x|disco', n: 1, dn: 2 });
+    ok('última del disco 1 → primera del disco 2: sin fundido', d4.peg && !d4.cae);
+    const d5 = await paso({ k: 'a|x|disco' }, { k: 'a|x|disco' });
+    ok('sin número de pista: con fundido, como antes', !d5.peg && d5.cae);
+    ok('sin errores de JavaScript (marco) ' + errs.join(' | '), !errs.length);
     await ctx.close();
   }
   await b.close(); srv.close();
