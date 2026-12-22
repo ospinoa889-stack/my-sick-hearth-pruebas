@@ -90,6 +90,25 @@ const fakeLib = (p, n) => p.evaluate(async ([n, ART, AL]) => {
   const ar = await p.evaluate(() => ({ v: document.getElementById('qIn').value, rows: [...document.querySelectorAll('#qRes .tr[data-id] > div > span')].map(e => e.textContent) }));
   ok(`tocar un artista lo busca («${ar.v}», ${ar.rows.length} canciones suyas)`, ar.v === 'Bad Bunny' && ar.rows.length > 0 && ar.rows.every(x => x.startsWith('Bad Bunny')));
 
+  // la hoja de un álbum muestra su portada junto al título; el buscador no
+  const cab = await p.evaluate(() => { closeSheet(); const con = ALB.findIndex(a => a.real && window.libCoverFor(a)), sin = ALB.findIndex(a => a.real && !window.libCoverFor(a));
+    const ver = j => { openSheet(j); const h = sheet.querySelector('header'), c = document.getElementById('shc'); const r = { hasc: h.classList.contains('hasc'), bg: c.style.backgroundImage.slice(0, 9), w: c.offsetWidth }; closeSheet(); return r };
+    return { con: ver(con), sin: ver(sin), buscar: ver(-1), foto: ver(ALB.findIndex(a => a.img && !a.real)) } });
+  ok(`cabecera de la hoja: portada en un álbum con carátula (${cab.con.w} px, ${cab.con.bg}), en una estación con foto (${cab.foto.bg}); sin portada sin carátula ni en el buscador`,
+    cab.con.hasc && cab.con.w === 60 && cab.con.bg.startsWith('url("blob') && cab.foto.hasc && !cab.sin.hasc && !cab.buscar.hasc && cab.buscar.w === 0);
+
+  // Tu música: la música primero; carpeta, Drive, reparto y calidad plegados en «Fuentes y calidad» (se recuerda si la abres)
+  const tm = await p.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); closeSheet(); const j = ALB.findIndex(a => a.lib); openSheet(j); await w(400);
+    const d = () => document.querySelector('#tl details.fuentes'), r = {};
+    r.cerrada = !d().open; r.botonesOcultos = !document.querySelector('#tl [data-act="connect"]').checkVisibility();   /* dentro de un <details> cerrado sí tiene offsetParent */ r.primeraFila = Math.round(document.querySelector('#tl .tr').getBoundingClientRect().top - tl.getBoundingClientRect().top);
+    r.resumen = d().querySelector('summary small').textContent;
+    d().querySelector('summary').click(); await w(80); r.abre = d().open && document.querySelector('#tl [data-act="connect"]').checkVisibility();
+    document.querySelector('[data-orda="art"]').click(); await w(150); r.recuerda = d().open;
+    d().querySelector('summary').click(); await w(80); document.querySelector('[data-orda="n"]').click(); await w(150); r.cierra = !d().open;
+    closeSheet(); return r });
+  ok(`Tu música: «Fuentes y calidad» plegada (${tm.resumen}), la primera fila a ${tm.primeraFila} px del borde de la hoja; se abre y se recuerda al cambiar de vista`,
+    tm.cerrada && tm.botonesOcultos && tm.primeraFila < 420 && /canciones/.test(tm.resumen) && tm.abre && tm.recuerda && tm.cierra);
+
   // listas largas: con 400 álbumes, abrir «Tu música» solo arma las filas cercanas a la vista
   await p.evaluate(async () => { const tr = [], norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     for (let i = 0; i < 400; i++) { const aa = 'Grupo ' + (i % 90), al = 'Placa ' + i, k = 'a|' + norm(aa) + '|' + norm(al);
@@ -109,6 +128,9 @@ const fakeLib = (p, n) => p.evaluate(async ([n, ART, AL]) => {
   await p.evaluate(() => { closeSheet(); openSheet(-1) }); await sleep(700); await p.fill('#qIn', ''); await sleep(300);
   const vac = await p.evaluate(() => ({ n: document.querySelectorAll('#qRes .xt').length, alb: ALB.length, t: (document.querySelector('#qRes .empty') || {}).textContent || '' }));
   ok(`sin música: explorar muestra las ${vac.n} tarjetas de la app y un aviso («${vac.t.slice(0, 30)}…»)`, vac.n === vac.alb && /Cuando cargues/.test(vac.t));
+  const tv = await p.evaluate(async () => { closeSheet(); openSheet(ALB.findIndex(a => a.lib)); await new Promise(r => setTimeout(r, 400)); const d = document.querySelector('#tl details.fuentes');
+    const r = { open: d.open, t: d.querySelector('summary b').textContent, btn: document.querySelector('#tl [data-act="connect"]').checkVisibility() }; closeSheet(); return r });
+  ok(`sin música: Tu música abre «${tv.t}» desplegada, con «Elegir carpeta» a la vista`, tv.open && tv.t === 'Agrega tu música' && tv.btn);
   ok('sin errores de JavaScript ' + errs.join(' | '), !errs.length);
 
   await b.close(); srv.close();

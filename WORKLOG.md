@@ -61,3 +61,14 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
   y antes se compensaban 12 → el pico salía ~6 dB arriba. Ahora queda al nivel de la fuente; y con subidas en zonas distintas ya no
   se baja el doble de lo necesario.
 - Verificado: 12 suites OK (nueva: buscar.test.js 18/18; audio 37).
+
+## Remasterizado, ronda 2 (22 dic 2026)
+- La hoja de un álbum muestra su portada (60 px) junto al título: la hoja tapa la tarjeta y antes no se veía de qué disco era.
+- Explorar entra en cascada corta (24 ms entre tarjetas, solo en Cinematográfico y solo al abrir).
+- Reproductor: el título largo se desliza despacio (Web Animations, 36 px/s, pausas de 2,4 y 1,6 s) en vez de cortarse con «…».
+  Con «reducir movimiento» se corta como antes.
+- Tu música: la música primero. Carpeta, Drive, copiar o pegar el reparto, la calidad e Instalar van plegados en «Fuentes y calidad».
+  Se recuerda abierta mientras la app está abierta. Sale abierta si no hay música o hay un panel de reparto a medias.
+  La primera fila pasó de 780 px a 544 px desde arriba (pantalla de 915).
+- Pruebas: buscar.test.js 21 (cabecera con portada, Tu música plegada, sin música abierta), pulido.test.js 8 (título que se desliza).
+  Las nuevas fallan contra las versiones anteriores (75025c8 y 7e54ac2). 13 suites OK.
