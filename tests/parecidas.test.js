@@ -44,11 +44,13 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/p
   const cnt = k => { const m = {}; for (const x of k) m[x] = (m[x] || 0) + 1; return Math.max(...Object.values(m)) };
   ok(`como mucho 3 por artista y 2 por disco (${cnt(art)} y ${cnt(rel)})`, cnt(art) <= 3 && cnt(rel) <= 2);
   ok('sin dos seguidas del mismo artista', art.every((a, i) => i === 0 || a !== art[i - 1]));
-  const relR = await p.evaluate(() => libRelated([1, 2, 3, 4, 5].map(i => `HUNTR/Fuego/${i}.mp3`)).map(t => t.aa));
+  // el azar (para que no salga siempre lo mismo) se fija en estas dos, así se compara solo el efecto de la lista
+  const fijo = f => `(() => { const r = Math.random; Math.random = () => .5; try { return ${f} } finally { Math.random = r } })()`;
+  const relR = await p.evaluate(fijo("libRelated([1, 2, 3, 4, 5].map(i => `HUNTR/Fuego/${i}.mp3`)).map(t => t.aa)"));
   ok(`tras HUNTR, primero Bad Bunny (mismo género): ${relR.slice(0, 2).join(', ')}`, relR[0] === 'Bad Bunny');
   // tus listas también cuentan: Four Tet junto a HUNTR en una lista tuya lo acerca, aunque no sea del mismo género
   const relL = await p.evaluate(() => { const BP = libByP(), L = { pl: 1, real: 1, n: 'Mía', tr: ['HUNTR/Fuego/1.mp3', 'Four Tet/Rounds/1.mp3'].map(p => BP.get(p)) }; ALB.push(L);
-    const r = libRelated([1, 2, 3, 4, 5].map(i => `HUNTR/Fuego/${i}.mp3`)).map(t => t.aa); ALB.splice(ALB.indexOf(L), 1); return r });
+    const mr = Math.random; Math.random = () => .5; const r = libRelated([1, 2, 3, 4, 5].map(i => `HUNTR/Fuego/${i}.mp3`)).map(t => t.aa); Math.random = mr; ALB.splice(ALB.indexOf(L), 1); return r });
   ok(`una lista tuya acerca a Four Tet a HUNTR (${relL.indexOf('Four Tet')} vs ${relR.indexOf('Four Tet')})`, relL.indexOf('Four Tet') >= 0 && relL.indexOf('Four Tet') < relR.indexOf('Four Tet'));
 
   // de verdad: suena Untrue, al empezar la última se piden parecidas y al terminar sigue sonando

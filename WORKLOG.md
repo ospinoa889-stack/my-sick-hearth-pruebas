@@ -124,3 +124,21 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
   corazón, partículas). Si las barras se quedan, las portadas se deslizan a su centro nuevo (FLIP de 0,42 s). La pantalla completa en sí
   (la de Android o la de Chrome) no se toca: ver la nota en el informe.
 - `tests/vista.test.js` (16): plano/3D, brillo, sin saltos. Con cada cambio quitado, sus comprobaciones fallan.
+
+### Ronda 7b (22 dic 2026), tras las capturas de Ange
+- **La ola de la barra** reemplaza al brillo («así no»; dibujó una onda abajo que corre de lado). Dos capas `<s>` dentro de `.mw`
+  (no `<b>`: el título de la barra es su `<b>`, y la primera versión le escribía el título a la ola), cada una con una máscara SVG de ola
+  difuminada (sin contorno, a pedido) y un degradado repetido de los colores de la portada; corren con WAAPI (`translateX` 390 px, 9 s y
+  15 s). La música cambia `playbackRate` (0,45 a 1,6), el alto (`scaleY` 0,42 a 1,04) y la opacidad (0,36 a 0,72). Todo en la GPU.
+  Pidió el paso del negro al color «más suave»: la máscara va de transparente arriba a casi opaca abajo (4 paradas), con difuminado
+  de 7 y la ola ocupa el 82 % de abajo de la barra.
+- **Pantalla completa tras el panel de notificaciones**: las capturas mostraron las barras del sistema a la vista y la de arriba blanca. El
+  código daba por hecho que la había quitado el usuario (`off`) y no la volvía a pedir hasta salir y entrar. Ahora se pide al siguiente
+  toque si Chrome la soltó o si las barras siguen a la vista (alto menor que el máximo visto con ese ancho), también en la app de pantalla
+  completa de fábrica y desde el reproductor (`msh-tap`); con el teclado abierto no. Mientras se ven las barras se toca `theme-color`
+  para que Chrome repinte la barra de arriba en negro (sin verificar en el celular).
+- vista.test.js: 29 comprobaciones (pantalla completa simulada: modo de la app y API reemplazados por versiones que anotan).
+  Mutaciones: sin que la música mueva la ola fallan 2; con el módulo viejo de pantalla completa (894ce11) fallan 5.
+- parecidas.test.js: «una lista tuya acerca a Four Tet a HUNTR» falló una vez (1 vs 1) por el azar de `libRelated` (+0..0,35 al
+  puntaje). Ahora esa comprobación fija `Math.random` en 0,5 en las dos corridas que compara (sin lista / con lista): 0 vs 4, estable
+  en 3 de 3. No cambia lo que se exige, solo quita el ruido; las demás comprobaciones siguen con azar real.

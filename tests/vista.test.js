@@ -1,10 +1,15 @@
 // Vista del inicio (ronda 7):
 //  - botón plano/3D al lado de la brújula: cambia las portadas con una transición (no de golpe), se guarda (musica.v2.carrusel) y
 //    al volver a abrir la app sigue como lo dejaste; al final de la transición las tarjetas quedan exactamente en su lugar
-//  - brillo de la barra de abajo: con música se ilumina con los colores del disco; las partes suaves brillan menos que el coro;
-//    sube y baja en calma (sin saltos bruscos); en pausa, con el reproductor abierto o la barra escondida se apaga y deja de leer
+//  - ola de la barra de abajo: con música, una ola de los colores del disco corre de lado por la parte de abajo; en el coro es más
+//    alta, más rápida y más visible que en la parte suave; cambia en calma (sin saltos); el título de la barra sigue en su lugar;
+//    en pausa, con el reproductor abierto o la barra escondida se apaga, se queda quieta y deja de leer
 //  - sin saltos al abrir: si las barras del sistema aparecen y se van en menos de medio segundo, las portadas no se mueven; si se
 //    quedan, las portadas se deslizan a su nuevo centro (no saltan)
+//  - pantalla completa tras el panel de notificaciones: Android la suelta (barras a la vista, la de arriba blanca); al siguiente toque
+//    (en el inicio o en el reproductor) vuelve, también si la app es de pantalla completa de fábrica o Chrome cree que sigue en ella.
+//    Sin barras no se pide nada; con el teclado abierto o en el navegador normal tampoco. (Se simula: Chromium sin pantalla no tiene
+//    barras del sistema; la API de pantalla completa y el modo de la app se reemplazan por versiones que anotan lo que se pide.)
 // Uso: node tests/vista.test.js   (desde la raíz del proyecto). Sale con 1 si algo falla.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -79,9 +84,16 @@ function ritmo() {
   const avg = a => a.reduce((x, y) => x + y, 0) / a.length, fin = a => avg(a.slice(-10));
   ok(`la parte suave brilla menos que el coro (${fin(suave).toFixed(2)} vs ${fin(coro).toFixed(2)})`, fin(coro) > fin(suave) + .05);
   const todo = suave.concat(coro), salto = Math.max(...todo.slice(1).map((x, i) => Math.abs(x - todo[i])));
-  ok(`tenue y en calma: entre 0,08 y 0,5 y sin saltos bruscos (el mayor, ${salto.toFixed(2)} en 0,1 s)`, Math.min(...todo.filter(x => x > 0)) >= .075 && Math.max(...todo) <= .5 && salto < .12);
+  ok(`en calma: la capa entre 0,3 y 0,74 (la máscara la deja tenue y sin borde) y sin saltos bruscos (el mayor, ${salto.toFixed(2)} en 0,1 s)`, Math.min(...todo.filter(x => x > 0)) >= .3 && Math.max(...todo) <= .74 && salto < .12);
+  const ola = () => p.evaluate(() => ({ sy: +(/scaleY\(([\d.]+)\)/.exec(document.querySelector('#mini .mw').style.transform) || [0, 0])[1], pr: __glow.OLA.map(a => a.playbackRate), run: __glow.OLA.map(a => a.playState),
+    x: [...document.querySelectorAll('#mini .mw s')].map(e => new DOMMatrix(getComputedStyle(e).transform).m41) }));
+  const o1 = await ola(); await sleep(400); const o2 = await ola();
+  ok(`la ola corre de lado (${o1.x.map(v => v.toFixed(0)).join('/')} → ${o2.x.map(v => v.toFixed(0)).join('/')} px)`, o1.run.every(r => r === 'running') && o2.x.every((v, i) => v !== o1.x[i]));
+  await seek(11.5); await sleep(2600); const os = await ola(); await seek(17); await sleep(2600); const oc = await ola();
+  ok(`en el coro la ola es más alta (${os.sy} → ${oc.sy}) y más rápida (${os.pr[0].toFixed(2)} → ${oc.pr[0].toFixed(2)}) que en la parte suave`, oc.sy > os.sy + .1 && oc.pr[0] > os.pr[0] + .2);
+  ok('el título de la barra sigue en su lugar (la ola no lo pisa)', await p.evaluate(() => /^Pista 1/.test(document.querySelector('#mini b').textContent) && [...document.querySelectorAll('#mini .mw s')].every(e => !e.textContent)));
   await p.evaluate(() => document.querySelector('#mini .mp').click()); await sleep(1300);
-  ok('en pausa se apaga y deja de leer', await p.evaluate(() => !document.getElementById('mini').classList.contains('glw') && __glow.GL.t === 0 && +getComputedStyle(document.querySelector('#mini .mgl')).opacity < .05));
+  ok('en pausa se apaga, la ola se queda quieta y deja de leer', await p.evaluate(() => !document.getElementById('mini').classList.contains('glw') && __glow.GL.t === 0 && +getComputedStyle(document.querySelector('#mini .mgl')).opacity < .05 && __glow.OLA.every(a => a.playState === 'paused')));
 
   // ---- sin saltos cuando las barras del sistema aparecen y se van ----
   const y = () => p.evaluate(() => Math.round(document.querySelectorAll('#rail .al')[3].firstElementChild.getBoundingClientRect().top));
@@ -93,6 +105,50 @@ function ritmo() {
   const fy = yq[yq.length - 1], medio = yq.filter(v => v !== y0 && v !== fy);
   ok(`barras que se quedan: las portadas se deslizan a su nuevo centro (${y0} → ${fy}, pasando por ${medio.slice(0, 3).join(', ')})`, fy < y0 && medio.length >= 1);
 
+
+  // ---- pantalla completa después del panel de notificaciones (simulado) ----
+  {
+    const c2 = await b.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
+    await c2.addInitScript(() => {
+      try { localStorage.setItem('musica.v2.efectos', 'equi') } catch (e) {}
+      const mmo = window.matchMedia.bind(window); window.__dm = 'standalone';
+      window.matchMedia = q => { const m = /display-mode:\s*([a-z-]+)/.exec(q); if (m) return { matches: m[1] === window.__dm, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; return mmo(q) };
+      window.__fsLog = []; let fe = null;
+      Object.defineProperty(Document.prototype, 'fullscreenElement', { get: () => fe, configurable: true });
+      Element.prototype.requestFullscreen = function () { __fsLog.push('pedir'); fe = this; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve() };
+      Document.prototype.exitFullscreen = function () { __fsLog.push('salir'); fe = null; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve() };
+      window.__fsSuelta = () => { fe = null; document.dispatchEvent(new Event('fullscreenchange')) };   // Chrome la suelta (panel de notificaciones)
+      window.__fsMarca = () => { fe = document.documentElement };
+      addEventListener('DOMContentLoaded', () => { const m = document.querySelector('meta[name="theme-color"]'); window.__tinta = []; if (m) new MutationObserver(() => __tinta.push(m.content)).observe(m, { attributes: true }) });
+    });
+    const q = await c2.newPage(); q.on('pageerror', e => errs.push(e.message || String(e)));
+    await q.goto(base); await sleep(900); await q.mouse.click(206, 457); await sleep(1100); await q.mouse.click(206, 457);
+    await q.waitForFunction(() => document.getElementById('home').classList.contains('on'), null, { timeout: 15000 }); await sleep(500);
+    const toque = () => q.evaluate(() => { const n = __fsLog.length; document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); return new Promise(r => setTimeout(() => r(__fsLog.slice(n)), 60)) });
+    const alto = async h => { await q.setViewportSize({ width: 412, height: h }); await sleep(250) };
+    ok('app con barras: el primer toque pide pantalla completa (como antes)', await q.evaluate(() => __fsLog[0] === 'pedir'));
+    ok('ya en pantalla completa, más toques no piden nada', (await toque()).length === 0);
+    await q.evaluate(() => __fsSuelta()); await alto(845);
+    ok('bajas el panel: Chrome la suelta y aparecen las barras; el siguiente toque la devuelve', (await toque()).join() === 'pedir');
+    await alto(915);
+    await q.evaluate(() => { __dm = 'fullscreen'; __fsSuelta() });
+    ok('app de pantalla completa de fábrica, sin barras: no se pide nada', (await toque()).length === 0);
+    await alto(845);
+    ok('… pero si tras el panel quedan las barras a la vista, el toque la devuelve', (await toque()).join() === 'pedir');
+    ok('mientras las barras se ven, se le recuerda a Chrome que la de arriba es negra', await q.evaluate(() => __tinta.includes('#010101') && document.querySelector('meta[name="theme-color"]').content === '#000000'));
+    await q.evaluate(() => __fsMarca());
+    ok('si Chrome cree que sigue en pantalla completa pero se ven las barras: sale y la pide otra vez', (await toque()).join() === 'salir,pedir');
+    await q.evaluate(() => { __fsSuelta(); const i = document.createElement('input'); i.id = 'tecla'; document.body.appendChild(i); i.focus() });
+    ok('con el teclado abierto no se toca nada', (await toque()).length === 0);
+    await q.evaluate(() => { const i = document.getElementById('tecla'); i.blur(); i.remove() });
+    await q.evaluate(() => window.libWarm && libWarm()); await q.waitForFunction(() => { const f = document.querySelector('#player iframe'); return f && f.contentWindow && f.contentWindow.document.getElementById('title') }, null, { timeout: 15000 }); await sleep(800);
+    const n0 = await q.evaluate(() => __fsLog.length);
+    await q.evaluate(() => document.querySelector('#player iframe').contentWindow.eval("parent.postMessage({ type: 'msh-tap' }, '*')")); await sleep(200);
+    ok('un toque dentro del reproductor también la devuelve', (await q.evaluate(n => __fsLog.slice(n), n0)).join() === 'pedir');
+    await q.evaluate(() => { __dm = 'browser'; __fsSuelta() });
+    ok('en el navegador normal no se pide nada', (await toque()).length === 0);
+    await c2.close();
+  }
   ok('sin errores de JavaScript ' + errs.join(' | '), !errs.length);
   await b.close(); srv.close();
   const mal = res.filter(r => !r[1]).length;
