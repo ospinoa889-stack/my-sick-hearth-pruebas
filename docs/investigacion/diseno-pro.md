@@ -62,6 +62,18 @@ También dice qué se aplicó en la app.
 | 1 | En el reproductor se quitó el recuadro gris que Chrome pone al tocar: cada botón ya tiene su propio estado al presionarlo. |
 | 9 | Todo lo nuevo respeta «reducir movimiento». |
 
+### Rondas 2 y 3
+
+| Regla | Cambio en la app |
+|---|---|
+| 4 (física, el gesto sigue al dedo) | **Barra de abajo**: al deslizarla a un lado, la portada y el texto se mueven con el dedo. Un golpe o más de 64 px cambia de canción, y la nueva entra por el otro lado. Hacia arriba abre el reproductor. Si no hay otra canción, vuelve por donde se fue. |
+| 12 (encontrar rápido) | **Índice A–Z** al costado de Tu música, en Álbumes y Artistas desde 30 filas, como en Apple Music. Al arrastrar salta a la primera fila de cada letra, con burbuja grande y vibración corta. Aparece cuando bajas a la lista, para no tapar las pestañas. |
+| 11 (jerarquía) | **Tu música**: lo primero es la música. La administración (carpeta, Drive, reparto, calidad) quedó plegada en «Fuentes y calidad». |
+| 11 | **Hoja de un álbum**: portada chica junto al título, porque la hoja tapa la tarjeta. |
+| 2, 3 (menús de 150–250 ms) | El menú de los tres puntitos nace desde el botón: 180 ms, de 0,92 a 1, con origen en la esquina del botón. |
+| 1, 8 | Explorar entra en cascada de 24 ms entre tarjetas, solo en Cinematográfico y solo al abrir, no al borrar lo escrito. |
+| 1 | Reproductor: el título largo se desliza a 36 px/s, con pausas, en vez de cortarse. Con «reducir movimiento» se queda quieto. |
+
 Lo que ya cumplía la app y se dejó igual:
 - Resortes M3 en `--m-spring`, `--m-fast` y `--m-slow`.
 - Hoja que se cierra con un golpe usando la velocidad del dedo.
@@ -70,6 +82,5 @@ Lo que ya cumplía la app y se dejó igual:
 - `:focus-visible`.
 
 ## Pendiente, con la regla que lo pide
-- Animar la llegada de la cuadrícula de Explorar en cascada corta (30–50 ms), solo en el nivel Cinematográfico (reglas 8 y 1).
 - La portada que «vuela» de la cuadrícula al carrusel (View Transitions), como en Apple Music (regla 4).
 - Medir en el Redmi real: aquí Chromium dibuja sin tarjeta gráfica.

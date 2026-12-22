@@ -72,3 +72,15 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
   La primera fila pasó de 780 px a 544 px desde arriba (pantalla de 915).
 - Pruebas: buscar.test.js 21 (cabecera con portada, Tu música plegada, sin música abierta), pulido.test.js 8 (título que se desliza).
   Las nuevas fallan contra las versiones anteriores (75025c8 y 7e54ac2). 13 suites OK.
+
+## Remasterizado, ronda 3 (22 dic 2026)
+- Barra de abajo (lo que suena): deslizar a la izquierda es la siguiente y a la derecha la anterior. La portada y el texto siguen al dedo
+  y la nueva entra por el otro lado. Hacia arriba abre el reproductor. Umbral: 64 px o un golpe de más de 0,4 px/ms. El eje se decide
+  tras 8 px. Si no hay otra canción, vuelve por donde se fue a los 750 ms. Tocar y los botones siguen igual: tras deslizar no cuenta
+  como toque.
+- Índice A–Z al costado de Tu música (Álbumes y Artistas, desde 30 filas). Se ve cuando las pestañas ya subieron. Al arrastrar salta a
+  la primera fila de la letra, con burbuja y vibración. Ojo: `#rail` ya existía (la barrita de historias de arriba): el índice es `#azr`.
+  Al saltar, las filas fuera de pantalla miden el tamaño estimado (content-visibility) y se ajustan unos cuadros después: `railFix`
+  corrige durante 5 cuadros. Sin eso caía 4 filas tarde (lo detecta gestos.test.js). Filas de Tu música estimadas en 70 px (miden 70).
+- El menú de los tres puntitos nace desde el botón (180 ms, 0,92 → 1).
+- Pruebas: gestos.test.js con 16 comprobaciones. Fallan contra b2fe105, y la corrección del salto falla si se quita `railFix`.
