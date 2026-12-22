@@ -149,6 +149,7 @@ const near = (a, b, m, tol = .02) => { assert.ok(Math.abs(a - b) <= tol, m + ` (
       const bo = new Float32Array(2048), bs = new Float32Array(2048); let mo = 0, ms = 0; const t0 = performance.now();
       while (performance.now() - t0 < 2000) { o.getFloatTimeDomainData(bo); s.getFloatTimeDomainData(bs); for (let i = 0; i < 2048; i++) { mo = Math.max(mo, Math.abs(bo[i])); ms = Math.max(ms, Math.abs(bs[i])) } await new Promise(z => setTimeout(z, 20)) }
       E.nodes.wet.disconnect(o); E.nodes.pre.disconnect(s); return 20 * Math.log10(mo / ms) };
+    E.setHp('ninguno'); E.setBajos(0);   // sin perfil de audífono: aquí se mide solo el ecualizador (los Klean, que ahora vienen puestos, tienen su prueba en klean.test.js)
     E.setEnhanced(true); E.setPreset('plano');
     E.setGains10(new Array(10).fill(0)); r.plano = E.eqPeakDb();
     E.setGains10(new Array(10).fill(12)); r.todo = E.eqPeakDb(); await new Promise(z => setTimeout(z, 400)); r.sube = await pico();

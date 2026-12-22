@@ -135,6 +135,9 @@
     transition: opacity .6s ease;
   }
   .cover img.fade { opacity: 0; }
+  .cover canvas.vieja { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cover.vj { opacity: 0 !important; }   /* la portada viene viajando desde el inicio (o va de vuelta): aquí no se ve hasta que llega */
+  .info.gho { position: fixed; margin: 0; z-index: 2; pointer-events: none; }
   #viz { position: absolute; inset: -25%; width: 150%; height: 150%; pointer-events: none; }
 
   .info { margin-top: 34px; text-align: center; width: min(440px, 88vw); }
@@ -152,6 +155,9 @@
   .qual.sinp { color: var(--accent); } .qual.baja { color: #ffb347; }
   .qual.sinp::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; transform: rotate(45deg); background: currentColor; vertical-align: middle; }
   .no-qual .qual { opacity: 0; }
+  .senal { margin: 0 0 6px; padding: 13px 15px; border-radius: 16px; background: rgba(255,255,255,.055); }
+  .senal div { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 13.5px; line-height: 1.45; } .senal b { font-weight: 600; } .senal i { font-style: normal; color: var(--accent); }
+  .senal span { display: block; margin-top: 6px; font-size: 12px; line-height: 1.5; color: rgba(255,255,255,.6); }
   .artist { margin-top: 7px; color: rgba(255,255,255,.58); font-size: 14.5px; letter-spacing: .004em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* === GESTOS:CSS START === */
@@ -1175,7 +1181,10 @@ async function playIndex(i, autoplay = true, quiet = false) {
     const my = qi; let why = '';
     try { const x = await it.need(); it.file = x.file; if (x.side) it.side = x.side; } catch (e) { why = (e && e.motivo) || ''; }
     if (my !== qi) return;
-    if (!it.file) { if (!quiet) toast(why || 'No encuentro ese archivo. Actualiza Tu música.', why ? 6000 : 0); return false; }   // why: el motivo que da Google Drive (sin internet, sesión vencida, límite…)
+    if (!it.file) {
+      if (!quiet) { toast(why || 'No encuentro ese archivo. Actualiza Tu música.', why ? 6000 : 0);
+        if (autoplay && queue.length > 1) setTimeout(() => { if (queue[qi] === it && !it.file) playNextOk(pickNext()); }, 1600); }   // borrada de Drive, sin permiso o sin internet: se avisa y sigue con la próxima que sí se pueda
+      return false; }   // why: el motivo que da Google Drive (sin internet, sesión vencida, límite…)
   }
   if (it.file) { const pre = PREP.get(pidOf(it)); PREP.delete(pidOf(it)); await loadSong(it.file, it.meta, pre && pre.tags); if (!autoplay) audio.pause(); return; }
   demoBlob = demoBlob || await demoSong();
@@ -1392,10 +1401,10 @@ function gota(x, y, color) {
 }
 let tap = null;
 const NO_TAP = '#bar, #menu, #menubtn, #codebox, #drop, .lyr, input, textarea, button';
-document.addEventListener('pointerdown', e => { tap = { x: e.clientX, y: e.clientY, t: performance.now(), ok: !e.target.closest(NO_TAP) }; wakeBar(); });
+document.addEventListener('pointerdown', e => { tap = { x: e.screenX, y: e.screenY, t: performance.now(), ok: !e.target.closest(NO_TAP) }; wakeBar(); });
 document.addEventListener('pointerup', e => {
   if (!tap || !tap.ok) { tap = null; return; }
-  const moved = Math.hypot(e.clientX - tap.x, e.clientY - tap.y), dt = performance.now() - tap.t; tap = null;
+  const moved = Math.hypot(e.screenX - tap.x, e.screenY - tap.y), dt = performance.now() - tap.t; tap = null;   // en la pantalla: al arrastrar para cerrar, el reproductor se mueve con el dedo y parecía un toque (pausaba)
   if (moved > 10 || dt > 450) return;
   if (menu.classList.contains('open')) { closeMenu(); return; }
   if ($('codebox').classList.contains('show')) return;
@@ -1431,13 +1440,12 @@ const zone = $('zone'), THRESH = 70;
 /* Se mueven la portada, su brillo y los textos; NO el contenedor (.cover-wrap), porque ahí dentro está el lienzo de las partículas
    y se iba de lado con la portada. Las partículas se quedan en su sitio, en reposo, hasta que suene la otra canción. */
 const swipeEls = () => [document.querySelector('.cover'), document.querySelector('.cover-glow'), document.querySelector('.info')].filter(Boolean);
-const EASE_OUT = 'cubic-bezier(.2,.9,.2,1)';
 function stageTo(dx, mode, op) {   // mode: 'drag' (sigue al dedo) | 'out' (sale rápido) | 'in' / 'back' (entra con ease-out)
   swipeEls().forEach(el => {
     const glow = el.classList.contains('cover-glow'), base = '';
     const tr =mode === 'drag' ? 'translate 0s, rotate 0s, opacity 0s'
       : mode === 'out' ? 'translate .2s cubic-bezier(.5,0,1,.6), rotate .2s cubic-bezier(.5,0,1,.6), opacity .12s linear'
-      : `translate .34s ${EASE_OUT}, rotate .34s ${EASE_OUT}, opacity .26s ease-out`;
+      : 'translate var(--m-spring-d) var(--m-spring), rotate var(--m-spring-d) var(--m-spring), opacity .26s ease-out';   // vuelve con el resorte de la app: rebote apenas visible
     el.style.transition = base + tr;
     el.style.translate = dx + 'px 0'; el.style.rotate = (dx / 80) + 'deg';
     const v = op !== undefined ? op : 1 - Math.min(.7, Math.abs(dx) / 380);
@@ -1462,7 +1470,7 @@ function fadeVolume(to, ms) {
   });
 }
 let zd = null;
-zone.addEventListener('pointerdown', e => { zd = { x: e.clientX, y: e.clientY, axis: null }; zone.setPointerCapture(e.pointerId); zone.classList.add('drag'); });
+zone.addEventListener('pointerdown', e => { zd = { x: e.clientX, y: e.clientY, axis: null, t: performance.now() }; zone.setPointerCapture(e.pointerId); zone.classList.add('drag'); });
 zone.addEventListener('pointermove', e => {
   if (!zd || switching) return;
   const dx = e.clientX - zd.x, dy = e.clientY - zd.y;
@@ -1476,7 +1484,8 @@ zone.addEventListener('pointermove', e => {
 async function endZone(e) {
   if (!zd) return; const d = zd, dx = e.clientX - d.x; zd = null;
   zone.classList.remove('drag'); zone.querySelectorAll('.arr').forEach(a => a.style.color = '');
-  if (d.axis === 'x' && Math.abs(dx) > THRESH && !switching) {
+  const rapido = Math.abs(dx) > 26 && Math.abs(dx) / Math.max(16, performance.now() - d.t) > .45;   // un golpe corto y rápido también cuenta
+  if (d.axis === 'x' && (Math.abs(dx) > THRESH || rapido) && !switching) {
     if (queue.length < 2) { stageTo(0, 'back', 1); toast('Abre más canciones desde ⋮ para poder cambiar'); return; }
     switching = true; const dir = dx < 0 ? 1 : -1, wasPlaying = !audio.paused, vol0 = baseVol;   // izquierda = siguiente
     stageTo(-dir * 110, 'out', 0);                                  // sale rápido
@@ -1606,11 +1615,36 @@ function extractColors(img) {
   };
 }
 
+/* Cambio de portada: la vieja queda encima y se deshace mientras la nueva se asienta debajo. Antes la vieja se apagaba, quedaba un hueco
+   y luego aparecía la nueva. La vieja se copia a un lienzo porque su archivo se suelta al cambiar. Si el cambio viene de deslizar, la
+   portada va por fuera de la pantalla: se cambia de una. */
+const quietaVista = matchMedia('(prefers-reduced-motion: reduce)');
+const conFundido = () => !switching && !window.__oculto && !document.hidden && !quietaVista.matches && !$('coverImg').parentNode.classList.contains('vj');
+function cruzaCover(url) {
+  const img = $('coverImg'), box = img.parentNode;
+  if (conFundido() && img.naturalWidth && !img.classList.contains('fade')) try {
+    const n = Math.round(Math.min(512, box.clientWidth * Math.min(3, devicePixelRatio || 1))), c = document.createElement('canvas'); c.width = c.height = n; c.className = 'vieja';
+    const k = Math.max(n / img.naturalWidth, n / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k; c.getContext('2d').drawImage(img, (n - w) / 2, (n - h) / 2, w, h);
+    box.querySelectorAll('.vieja').forEach(x => x.remove()); box.appendChild(c);
+    c.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.06)' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).onfinish = () => c.remove();
+    img.animate([{ transform: 'scale(1.08)' }, { transform: 'none' }], { duration: 640, easing: 'cubic-bezier(.05,.7,.1,1)' });
+  } catch (e) {}
+  img.src = url; img.classList.remove('fade');
+}
+/* los textos: los viejos suben y se van, los nuevos entran desde abajo (solo cuando la canción cambia sola o con botones) */
+function cruzaTexto(t) {
+  const el = document.querySelector('.info'); if (!el || !conFundido() || !$('title').textContent || $('title').textContent === t) return;
+  const r = el.getBoundingClientRect(), g = el.cloneNode(true); g.classList.add('gho'); g.setAttribute('aria-hidden', 'true'); g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+  g.style.left = r.left + 'px'; g.style.top = r.top + 'px'; g.style.width = r.width + 'px'; document.querySelectorAll('.info.gho').forEach(x => x.remove()); document.body.appendChild(g);
+  g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 220, easing: 'ease-out', fill: 'forwards' }).onfinish = () => g.remove();
+  el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 90, easing: 'cubic-bezier(.05,.7,.1,1)', fill: 'backwards' });
+}
+let covTok = 0;
 function applyCover(url) {
-  const img = $('coverImg');
-  img.classList.add('fade');
+  const img = $('coverImg'), my = ++covTok;
   const probe = new Image();
   probe.onload = () => {
+    if (my !== covTok) return;   // ya va otra portada en camino: gana la última
     lastCover = extractColors(probe);
     paintMesh(probe, paletteOverride);
     const col = paletteOverride || lastCover;
@@ -1619,7 +1653,7 @@ function applyCover(url) {
     root.style.setProperty('--c2', col.c2);
     setTimeout(applyAccentPref, 0);
     root.style.setProperty('--accent', col.accent);
-    setTimeout(() => { img.src = url; img.classList.remove('fade'); }, 250);
+    (probe.decode ? probe.decode().catch(() => {}) : Promise.resolve()).then(() => { if (my === covTok) cruzaCover(url); });   // ya decodificada: entra sin trabarse
     $('bgCover').style.backgroundImage = `url("${url}")`;
   };
   probe.onerror = () => { img.classList.add('fade'); $('bgCover').style.backgroundImage = 'none'; };   // carátula rota: queda el color de la paleta
@@ -1855,7 +1889,7 @@ async function loadSong(file, meta, pre) {
   posStart(m.p || (file.name + '|' + file.size));
   audio.src = currentUrl;
   audio.play().catch(() => {});   // primero suena; etiquetas y portada llegan enseguida después
-  $('title').textContent = m.t || base; $('artist').textContent = m.a || 'Artista desconocido';
+  cruzaTexto(m.t || base); $('title').textContent = m.t || base; $('artist').textContent = m.a || 'Artista desconocido';
   let tags = pre || {};
   if (!pre) {
     try { tags = readTags(await headOf(file)); } catch (e) {}
@@ -1935,7 +1969,10 @@ audio.addEventListener('error', () => {
   const n = (queue[qi] && queue[qi].file && queue[qi].file.name) || '', m4a = /\.(m4a|mp4|alac)$/i.test(n);
   toast(m4a ? 'Chrome no puede leer este archivo. Si es Apple Lossless (ALAC), conviértelo a FLAC: suena igual y aquí sí funciona.' : 'Chrome no puede reproducir este archivo. Prueba con FLAC o MP3.');
   const el = $('qual'); if (el && m4a) { el.textContent = 'No compatible · pasar a FLAC'; el.className = 'qual baja'; }
+  /* archivo dañado o que Chrome no lee: en vez de quedarse en silencio, sigue con la próxima. Tope: 5 seguidos o una vuelta a la cola */
+  if (queue.length > 1 && repeat !== 'one' && ++malas <= Math.min(5, queue.length - 1)) { const it = queue[qi]; setTimeout(() => { if (queue[qi] === it && audio.error) playNextOk(pickNext()); }, 1500); }
 });
+let malas = 0; audio.addEventListener('playing', () => { malas = 0; });
 function paintTags(tags, m, base, fname) {
   if (tags && tags.genre && curInfo.tok === loadTok) { const g = normGenre(tags.genre); if (g) curInfo.g = g; }
   const cl = m.t ? { t: m.t, a: m.a || '' } : cleanTA(tags.title || base, tags.artist || '');   // de Tu música ya viene limpio; un archivo suelto se limpia aquí
@@ -2178,20 +2215,28 @@ const AudioEngine = window.AudioEngine = (() => {
   };
   // interruptor «Sonido mejorado»: apagado = audio original (bypass real: la señal va directa a la salida). Se recuerda entre sesiones.
   /* Perfil de audífono: etapa aparte del ecualizador (como los perfiles de Wavelet o Poweramp).
-     No hay medición publicada de los Klean: estos perfiles salen de cómo describen su sonido las reviews
-     (V suave tipo Harman; boquilla plateada cálida, negra más brillante) y de lo que pidió Ange: detalle y graves limpios.
-     Tres filtros fijos por perfil: [estante grave, campana, estante agudo]. */
+     Corrección MEDIDA de los Kefine Klean: para cada filtro, el promedio de las 4 mediciones publicadas en AutoEq (Regan Cipher,
+     Fahryst, Hi End Portable y ToneDeafMonk, MIT), ajustado a 10 filtros (se aparta < 0,1 dB de ese promedio entre 20 Hz y 10 kHz;
+     las 4 mediciones difieren entre sí ~0,4 dB en promedio). Q máximo 3: nada de picos finos que dependen de cuánto entra el audífono.
+     Antes eran perfiles a ojo, sacados de reviews, y con el filtro plateado iban al revés: subían graves y agudos que según las
+     mediciones sobran. Cada filtro es [Hz, Q, dB]; el tipo va por posición (HPT). La perilla «Bajos» suma al estante de 105 Hz. */
+  const HPT = ['lowshelf', 'peaking', 'peaking', 'peaking', 'peaking', 'peaking', 'peaking', 'peaking', 'peaking', 'highshelf'];
   const HP = {
-    ninguno:       { name: 'Ninguno',        f: [[55, .7, 0], [3000, 1, 0], [10000, .7, 0]] },
-    'klean-plata': { name: 'Klean plateada', f: [[55, .7, 2], [3000, 1, 1], [10000, .7, 2]] },     // cálida de fábrica: un poco de sub-bajo, presencia y aire
-    'klean-negra': { name: 'Klean negra',    f: [[55, .7, 3.5], [6500, 2.5, -1], [12000, .7, 0]] }  // brillante de fábrica: sub-bajo limpio (solo bajo 80 Hz) y un toque menos en la zona que cansa
+    ninguno:       { name: 'Ninguno',                 f: [[105, .71, 0], [66, 1, 0], [172, 1, 0], [687, 1, 0], [1446, 1, 0], [3125, 1, 0], [5060, 1, 0], [6312, 1, 0], [8875, 1, 0], [10000, .71, 0]] },
+    'klean-plata': { name: 'Klean · filtro plateado', f: [[105, 0.71, -2.4], [66, 1.13, 1.6], [172, 0.89, -2.1], [687, 1.39, 1.5], [1446, 1.83, -0.6], [3125, 2.15, 1.4], [5060, 3, -0.8], [6312, 2.96, 1.6], [8875, 1.13, 1.5], [10000, 0.71, -3.6]] },
+    'klean-negra': { name: 'Klean · filtro negro',    f: [[105, 0.71, -0.8], [72, 1.4, 0.8], [166, 1.19, -1.5], [669, 1, 2], [2098, 1.46, -2.2], [3408, 2.76, 2.2], [5273, 3, -2.5], [6421, 3, 2.3], [9341, 2.23, 0.8], [10000, 0.71, -3.2]] }
   };
   E.hpList = Object.entries(HP).map(([id, h]) => ({ id, name: h.name }));
-  E.hp = (() => { try { const v = localStorage.getItem('musica.audifono'); return HP[v] ? v : 'ninguno'; } catch (e) { return 'ninguno'; } })();
+  /* clave nueva (musica.v2.audifono): la app real sigue leyendo 'musica.audifono' con sus perfiles viejos y no se toca.
+     Sin elección guardada: los Klean con el filtro plateado (pedido del 22 dic 2026) */
+  E.hp = (() => { try { const v = localStorage.getItem('musica.v2.audifono'); return HP[v] ? v : 'klean-plata'; } catch (e) { return 'klean-plata'; } })();
+  E.bajos = (() => { try { const v = parseFloat(localStorage.getItem('musica.v2.bajos')); return isFinite(v) ? Math.max(0, Math.min(6, v)) : 0; } catch (e) { return 0; } })();
   E.hpAB = false;   // true = escuchar SIN el perfil, al mismo nivel de base (para comparar de verdad)
   E.harshOn = (() => { try { return localStorage.getItem('musica.domarAgudos') !== '0'; } catch (e) { return true; } })();
   E.harsh = { g1: 0, g2: 0 };
-  const hpBoost = () => Math.max(0, ...HP[E.hp].f.map(x => x[2]));
+  /* lo que suena en la etapa del audífono: la corrección (salvo en el lado B del A/B) más la perilla de bajos en el estante de 105 Hz */
+  const hpNow = ab => HP[E.hp].f.map((x, i) => [x[0], x[1], (ab ? 0 : x[2]) + (i === 0 ? E.bajos : 0)]);
+  const hpBoost = () => Math.max(0, ...hpNow(false).map(x => x[2]));
   E.enhanced = (() => { try { return localStorage.getItem('musica.sonidoMejorado') !== '0'; } catch (e) { return true; } })();
   E.presets = Object.entries(PRESETS).map(([id, p]) => ({ id, name: p.name, gains: p.g }));
   let ctxA = null, runId = 0, lastCt = 0, autoG = [0, 0, 0, 0, 0];
@@ -2230,7 +2275,7 @@ const AudioEngine = window.AudioEngine = (() => {
     const pre = ctx.createGain();
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 22; hp.Q.value = .7;
     const eq = EQ_F.map((f, i) => { const b = ctx.createBiquadFilter(); b.type = EQ_T[i]; b.frequency.value = f; b.Q.value = EQ_Q[i]; b.gain.value = 0; return b; });
-    const hpf = ['lowshelf', 'peaking', 'highshelf'].map(t => { const b = ctx.createBiquadFilter(); b.type = t; b.gain.value = 0; return b; });
+    const hpf = HPT.map(t => { const b = ctx.createBiquadFilter(); b.type = t; b.gain.value = 0; return b; });
     const hs1 = ctx.createBiquadFilter(); hs1.type = 'peaking'; hs1.frequency.value = 4500; hs1.Q.value = 1.1; hs1.gain.value = 0;     // aspereza de la voz y los platillos
     const hs2 = ctx.createBiquadFilter(); hs2.type = 'highshelf'; hs2.frequency.value = 8000; hs2.Q.value = .7; hs2.gain.value = 0;   // brillo metálico de los archivos comprimidos
     /* Crossfeed: un poco de cada lado pasa al otro, filtrado y con 0,28 ms de retraso, como llega el sonido de un parlante a la oreja contraria.
@@ -2280,11 +2325,11 @@ const AudioEngine = window.AudioEngine = (() => {
     try {
       if (!SHD) {
         const mk = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
-        SHD = { eq: EQ_F.map((f, i) => mk(EQ_T[i], f, EQ_Q[i])), eq10: E.F10.map(f => mk('peaking', f, E.Q10)), hpf: ['lowshelf', 'peaking', 'highshelf'].map(t => mk(t, 1000, .7)),
+        SHD = { eq: EQ_F.map((f, i) => mk(EQ_T[i], f, EQ_Q[i])), eq10: E.F10.map(f => mk('peaking', f, E.Q10)), hpf: HPT.map(t => mk(t, 1000, .7)),
           fr: new Float32Array(240), mag: new Float32Array(240), ph: new Float32Array(240), sum: new Float32Array(240) };
         for (let i = 0; i < 240; i++) SHD.fr[i] = 20 * Math.pow(1000, i / 239);
       }
-      const hp = HP[E.hp].f;
+      const hp = hpNow(false);
       SHD.eq.forEach((b, i) => { b.gain.value = g[i] || 0; });
       SHD.eq10.forEach((b, i) => { b.gain.value = E.g10[i] || 0; });
       SHD.hpf.forEach((b, i) => { b.frequency.value = hp[i][0]; b.Q.value = hp[i][1]; b.gain.value = hp[i][2]; });
@@ -2302,8 +2347,8 @@ const AudioEngine = window.AudioEngine = (() => {
     E.nodes.preamp.gain.setTargetAtTime(db2lin(-eqPeakDb(g)), t, tc);   // baja justo lo que de verdad sube la curva completa (EQ + 10 bandas + perfil): ni satura ni se queda más baja de la cuenta. No depende del A/B: los dos lados suenan con la misma base
   }
   function applyHp(now) {
-    if (!E.nodes) return; const t = ctxA.currentTime, tc = now ? .001 : .05, f = HP[E.hp].f;
-    E.nodes.hpf.forEach((b, i) => { b.frequency.setTargetAtTime(f[i][0], t, tc); b.Q.setTargetAtTime(f[i][1], t, tc); b.gain.setTargetAtTime(E.hpAB ? 0 : f[i][2], t, tc); });
+    if (!E.nodes) return; const t = ctxA.currentTime, tc = now ? .001 : .05, f = hpNow(E.hpAB);   // en el lado B queda solo la perilla de bajos: se compara la corrección sola
+    E.nodes.hpf.forEach((b, i) => { b.frequency.setTargetAtTime(f[i][0], t, tc); b.Q.setTargetAtTime(f[i][1], t, tc); b.gain.setTargetAtTime(f[i][2], t, tc); });
   }
   function applyHarsh(now) {
     if (!E.nodes) return; const t = ctxA.currentTime, tc = now ? .001 : .3, on = E.harshOn && E.track && E.track.spectrum && E.track.spectrum.harsh;
@@ -2312,7 +2357,11 @@ const AudioEngine = window.AudioEngine = (() => {
   }
   E.setPista = a => { E.pista = a; if (a && !E.enhanced) E.setEnhanced(true); if (E.nodes) E.nodes.kar.set(a); };
   E.setCrossfeed = lv => { VER.crossfeed = lv; verSave(); if (E.nodes) E.nodes.xf.set(lv); };
-  E.setHp = id => { if (!HP[id]) return; E.hp = id; E.hpAB = false; try { localStorage.setItem('musica.audifono', id); } catch (e) {} applyHp(false); applyEq(false); };
+  E.setHp = id => { if (!HP[id]) return; E.hp = id; E.hpAB = false; try { localStorage.setItem('musica.v2.audifono', id); } catch (e) {} applyHp(false); applyEq(false); };
+  E.setBajos = db => { E.bajos = Math.max(0, Math.min(6, Math.round((+db || 0) * 2) / 2)); try { localStorage.setItem('musica.v2.bajos', String(E.bajos)); } catch (e) {} applyHp(false); applyEq(false); };
+  E.hpCurve = fr => { const ctx = ctxA; if (!ctx || !fr) return null; const mag = new Float32Array(fr.length), ph = new Float32Array(fr.length), sum = new Float32Array(fr.length);   // para las pruebas y la gráfica
+    hpNow(E.hpAB).forEach((x, i) => { const b = ctx.createBiquadFilter(); b.type = HPT[i]; b.frequency.value = x[0]; b.Q.value = x[1]; b.gain.value = x[2]; b.getFrequencyResponse(fr, mag, ph); for (let k = 0; k < fr.length; k++) sum[k] += 20 * Math.log10(Math.max(1e-6, mag[k])); });
+    return sum; };
   E.setHpAB = off => { E.hpAB = !!off; applyHp(false); };
   E.setHarsh = on => { E.harshOn = !!on; try { localStorage.setItem('musica.domarAgudos', on ? '1' : '0'); } catch (e) {} applyHarsh(false); };
   function applyMix(now) {   // fundido corto (~0,2 s) entre el camino procesado y el original: sin cortes ni saltos bruscos
@@ -4182,15 +4231,26 @@ paintQueueCount();
 /* ---- Ecualizador ---- */
 const EQ_LBL = ['80 Hz', '250 Hz', '1 kHz', '4 kHz', '10 kHz'];
 const dbTxt = v => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10).toString().replace('.', ',') + ' dB';
+/* camino del sonido, dicho con lo que la app sí puede saber: el archivo, a cuántos kHz trabaja el celular y qué corrección va puesta.
+   Chrome en Android no dice qué aparato está conectado (DAC, cable o parlante): por eso no se nombra ninguno */
+function senal() {
+  const E = window.AudioEngine, src = $('qual').textContent || '', on = !!(ac && ac.state === 'running' && E.enhanced), sr = on ? ac.sampleRate : 0;
+  const m = /([\d,]+) kHz/.exec(src), fs = m ? parseFloat(m[1].replace(',', '.')) * 1000 : 0, hp = E.hpList.find(h => h.id === E.hp), rs = sr && fs && Math.abs(fs - sr) > 100;
+  const pasos = [src || 'Sin canción', on ? 'Salida a ' + qKHz(sr) : 'Directo al sistema'];
+  if (on && E.hp !== 'ninguno' && !E.hpAB) pasos.push(hp.name); else if (on && E.bajos) pasos.push('Bajos ' + dbTxt(E.bajos));
+  return '<div class="senal" id="senal"><div>' + pasos.map(x => '<b>' + esc(x) + '</b>').join('<i>→</i>') + '</div><span>' +
+    (rs ? 'El celular pasa la canción de ' + qKHz(fs) + ' a ' + qKHz(sr) + ' (lo decide Android, no la app). ' : '') + 'Para que la corrección suene como debe, deja apagados Dolby Atmos y el ecualizador del celular.</span></div>';
+}
 function renderEq() {
   const E = window.AudioEngine, g = E.gains(), hs = E.harsh || { g1: 0, g2: 0 }, cut = Math.min(hs.g1, hs.g2);
   const harshTxt = !E.harshOn ? 'apagado' : !E.track ? 'midiendo esta canción…' : cut < 0 ? 'esta canción: ' + [hs.g1 < 0 ? dbTxt(hs.g1) + ' a 4,5 kHz' : '', hs.g2 < 0 ? dbTxt(hs.g2) + ' arriba de 8 kHz' : ''].filter(Boolean).join(' y ') : 'esta canción no lo necesita';
-  $('psB').innerHTML =
+  $('psB').innerHTML = senal() +
     '<div class="eqh">Audífonos</div><div class="eqg">' +
       E.hpList.map(h => '<button class="eqp' + (h.id === E.hp ? ' on' : '') + '" data-hp="' + h.id + '">' + esc(h.name) + '</button>').join('') +
     '</div>' +
-    (E.hp !== 'ninguno' ? '<button class="abbtn' + (E.hpAB ? ' off' : '') + '" id="hpAB"><b>' + (E.hpAB ? 'B · sin perfil' : 'A · con perfil') + '</b><span>Toca para comparar. Los dos lados suenan con la misma base de volumen.</span></button>' +
-      '<div class="ps-note">Elige el perfil de la boquilla que tienes puesta. Para comparar boquillas: cambia la boquilla, cambia el perfil, y escucha el mismo pedazo.</div>' : '') +
+    '<div class="eqs"><div class="row"><label>Bajos</label><input type="range" min="0" max="6" step="0.5" value="' + E.bajos + '" id="bajR" aria-label="Bajos"><em>' + dbTxt(E.bajos) + '</em></div></div>' +
+    (E.hp !== 'ninguno' ? '<button class="abbtn' + (E.hpAB ? ' off' : '') + '" id="hpAB"><b>' + (E.hpAB ? 'B · sin corrección' : 'A · con corrección') + '</b><span>Toca para comparar con la misma canción. Los dos lados suenan con la misma base de volumen.</span></button>' +
+      '<div class="ps-note">Corrección medida: el promedio de 4 mediciones publicadas de los Klean (AutoEq) con ese filtro. Les quita lo que sobra y los deja parejos y naturales. Si cambias el filtro, cambia también aquí. «Bajos» suma golpe encima, sin saturar.</div>' : '<div class="ps-note">«Bajos» suma golpe sin saturar. Con los Klean puestos, elige su filtro arriba.</div>') +
     '<button class="tgl' + (E.harshOn ? ' on' : '') + '" id="harshT"><b>Domar agudos ásperos</b><span>' + harshTxt + '</span><i></i></button>' +
     '<button class="tgl oido" id="oidoGo"><b>Ajustar a tu oído</b><span>Unas comparaciones A/B con la canción sonando. Sale un ecualizador hecho para tus oídos y tus audífonos.</span></button>' +
     '<div class="eqh">Ecualizador</div><div class="eqg">' +
@@ -4315,6 +4375,10 @@ $('psB').addEventListener('click', e => {
   if (e.target.closest('#oidoGo')) { OIDO.start(); return; }
   const b = e.target.closest('[data-eq]'); if (!b) return;
   AudioEngine.pick(b.dataset.eq); renderEq(); paintEqName(); buzz(6);
+});
+$('psB').addEventListener('input', e => {
+  if (PS.kind !== 'eq' || e.target.id !== 'bajR') return;
+  AudioEngine.setBajos(+e.target.value); const row = e.target.closest('.row'); if (row) row.querySelector('em').textContent = dbTxt(AudioEngine.bajos);
 });
 $('psB').addEventListener('input', e => {
   if (PS.kind !== 'eq' || !e.target.matches('input[data-b]')) return;
@@ -4831,6 +4895,40 @@ addEventListener('load', paintEqName); paintEqName();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(pedir);
   pedir();
 })();
+
+/* === CERRAR:JS START === (dentro del inicio) arrastrar hacia abajo cierra el reproductor, y «atrás» de Android cierra primero lo que esté abierto aquí */
+(function () {
+  let P = null; try { if (window.parent !== window && window.parent.__pArr) P = window.parent; } catch (e) {} if (!P) return;
+  const lyrOn = () => document.body.classList.contains('lyr-on');
+  const CAPAS = {   // de arriba hacia abajo
+    menu: [() => menu.classList.contains('open'), closeMenu],
+    panel: [() => !!PS.kind, PS.close],
+    codigo: [() => $('codebox').classList.contains('show'), () => $('codebox').classList.remove('show')],
+    letra: [lyrOn, () => $('lyrClose').click()],
+  };
+  window.__capas = { abiertas: () => Object.keys(CAPAS).filter(k => CAPAS[k][0]()), cierra: k => CAPAS[k] && CAPAS[k][1]() };
+  const mo = new MutationObserver(() => P.__capasSync && P.__capasSync());
+  [menu, $('ps'), $('codebox')].forEach(e => mo.observe(e, { attributes: true, attributeFilter: ['class'] }));
+  mo.observe($('lyr'), { attributes: true, attributeFilter: ['aria-hidden'] });
+  /* un golpe rápido puede llegar en un solo cuadro: se descuentan solo los 10 px de decidir, no todo lo recorrido.
+     la posición se mide en la pantalla (screenY): el reproductor se mueve con el dedo y clientY se movería con él */
+  let d = null;
+  document.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button > 0 || e.target.closest(NO_TAP + ', #ps, #pv') || window.__capas.abiertas().length) { d = null; return; }
+    d = { x: e.screenX, y: e.screenY, on: false, m: [[e.timeStamp, e.screenY]], id: e.pointerId };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return; const dx = e.screenX - d.x, dy = e.screenY - d.y;
+    if (!d.on) { if (Math.hypot(dx, dy) < 10) return; if (dy <= Math.abs(dx) * 1.2 || switching || !P.__pArr.s()) { d = null; return; } d.on = true; d.y += 10; if (e.pointerType === 'mouse' && !e.target.closest('#zone')) try { document.documentElement.setPointerCapture(e.pointerId); } catch (x) {} }   /* el dedo ya queda atado a donde tocó; la franja de abajo se ata sola y necesita recibir su «soltar» */
+    d.m.push([e.timeStamp, e.screenY]); while (d.m.length > 2 && e.timeStamp - d.m[0][0] > 90) d.m.shift();
+    P.__pArr.m(e.screenY - d.y);
+  });
+  const fin = e => { if (!d || e.pointerId !== d.id) return; const q = d; d = null; if (!q.on) return;
+    const a = q.m[0], b = q.m[q.m.length - 1], v = e.type === 'pointercancel' || e.timeStamp - b[0] > 80 ? 0 : (b[1] - a[1]) / Math.max(8, b[0] - a[0]);
+    P.__pArr.e(e.type === 'pointercancel' ? 0 : b[1] - q.y, v); };
+  document.addEventListener('pointerup', fin); document.addEventListener('pointercancel', fin);
+})();
+/* === CERRAR:JS END === */
 </script>
 </body>
 </html>

@@ -142,3 +142,20 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
 - parecidas.test.js: «una lista tuya acerca a Four Tet a HUNTR» falló una vez (1 vs 1) por el azar de `libRelated` (+0..0,35 al
   puntaje). Ahora esa comprobación fija `Math.random` en 0,5 en las dos corridas que compara (sin lista / con lista): 0 vs 4, estable
   en 3 de 3. No cambia lo que se exige, solo quita el ruido; las demás comprobaciones siguen con azar real.
+
+## Ronda 8 (22 dic 2026): los Klean, animaciones limpias y «atrás»
+- **Klean**: corrección medida (promedio de 4 mediciones de AutoEq por filtro), plateado por defecto, perilla «Bajos» 0–6 dB con
+  preamplificador que evita saturar, comparación A/B. Claves nuevas `musica.v2.audifono` y `musica.v2.bajos`; la vieja no se toca.
+- **La portada viaja** (`VIAJE:JS` en index.html): barra ↔ reproductor, canción tocada → reproductor, tarjeta ↔ cabecera de la hoja.
+  Una sola capa `.fly` movida con transform; se puede interrumpir; las medidas se leen antes de cambiar clases (leerlas después
+  bloqueaba ~70 ms al tocar, con CPU 4× más lenta). Con «reducir movimiento» no hay viaje.
+- **Arrastrar hacia abajo** cierra el reproductor. Trampa: el iframe se mueve bajo el dedo, así que los gestos se miden con screenX/Y;
+  con clientY el cierre rápido parecía un toque y pausaba.
+- **«Atrás» de Android** (`ATRÁS`): cada capa abierta es una entrada del historial; cierra menú, panel, letra, reproductor y hoja.
+- **Cambio de canción**: portada y textos se funden (antes quedaba un hueco de 250 ms); un golpe corto y rápido también cambia.
+- **Canción que no se puede abrir** (borrada de Drive, sin permiso, sin internet, dañada): avisa y sigue con la próxima; con
+  archivos dañados, máximo 5 saltos.
+- **Camino del sonido** en Ecualizador: archivo → kHz de salida → corrección. El aparato conectado no se nombra: Chrome en Android no lo dice.
+- Pruebas: 18 suites. Nueva `viaje.test.js` (26). En `audio.test.js` se pone audífono «ninguno» antes del bloque del ecualizador,
+  porque ahora los Klean vienen puestos y ese bloque mide solo el ecualizador.
+- Sin verificar: fluidez en el celular real, gesto «atrás» de Android con la app instalada, Drive con cuenta real.
