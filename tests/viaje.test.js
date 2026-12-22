@@ -75,6 +75,12 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/p
   await p.goBack(); await sleep(900); e = await est();
   ok('«atrás» cierra el reproductor y luego la hoja, sin salir de la app', a1 && !e.on && !e.hoja && e.d === 0 && e.st === 0 && !e.restos);
 
+  /* hoja abierta debajo del reproductor y todo se cierra a la vez: la tarjeta del centro no puede quedar escondida */
+  await p.evaluate(j => openSheet(j), al); await sleep(700); await p.evaluate(() => document.getElementById('mini').click()); await sleep(1100);
+  await p.evaluate(() => { closeSheet(); document.getElementById('pBack').click() }); await sleep(1200);
+  const tj = await p.evaluate(() => [getComputedStyle(rail.querySelector('.al.cur .card')).visibility, document.querySelectorAll('.vjc').length]); e = await est();
+  ok('cerrar la hoja y el reproductor a la vez deja la tarjeta del centro a la vista', tj[0] === 'visible' && tj[1] === 0 && !e.on && !e.hoja && !e.restos && e.d === 0);
+
   /* --- abrir y cerrar desde la barra --- */
   let F = await graba(`document.getElementById('mini').click()`, 1100), V = F.filter(x => x.f), u = V[V.length - 1];
   ok(`abrir: la portada sale de la barra (${dist(V[0].f, V[0].m).toFixed(1)} px) y llega a su lugar (${dist(u.f, u.c).toFixed(1)} px, tamaño ${u.f.s.toFixed(0)} y ${u.c.s.toFixed(0)})`, dist(V[0].f, V[0].m) < 30 && dist(u.f, u.c) < 3 && Math.abs(u.f.s - u.c.s) < u.c.s * .08);

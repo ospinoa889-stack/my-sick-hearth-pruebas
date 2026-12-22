@@ -2439,7 +2439,8 @@ window.hojaEntra=i=>{if(MOV.reduced()||document.hidden)return;
   const v=vjStop(),from=v&&v.url===u?v:Object.assign(vjBox(c,6),{url:u}),H=document.getElementById('home'),L=vjLay(sh,sheet),to={x:(H.clientWidth-sheet.offsetWidth)/2+L.x,y:H.clientHeight-sheet.offsetHeight+sheet.clientTop+L.y,s:L.s,r:22};
   vjCard(c.closest('.card'));sheet.classList.add('vj');vuela(u,from,to,460,()=>sheet.classList.remove('vj'))};
 let vjC=null;function vjCard(c){if(vjC&&vjC!==c)vjC.classList.remove('vjc');vjC=c;if(c)c.classList.add('vjc')}
-window.hojaSale=i=>{queueMicrotask(()=>{if(!VJ.f&&!sheet.classList.contains('on'))vjCard(null)});if(MOV.reduced()||document.hidden||document.body.classList.contains('playerOn')||i==null||i<0||i!==I)return;
+window.hojaSale=i=>{vjCard(null);   /* se muestra siempre; si la portada va a volver volando, se esconde de nuevo antes de dibujar */
+  if(MOV.reduced()||document.hidden||document.body.classList.contains('playerOn')||i==null||i<0||i!==I)return;
   const sh=document.getElementById('shc'),u=vjUrl(sh),b=sh.getBoundingClientRect();if(!u||!b.width)return;
   const v=vjStop(),from=v&&v.url===u?v:{x:b.left,y:b.top,s:b.width,r:22};
   queueMicrotask(()=>{const c=rail.querySelector('.al.cur .card .face');if(I!==i||VJ.f||!c||!c.offsetWidth||document.body.classList.contains('playerOn')||sheet.classList.contains('on')){if(!sheet.classList.contains('on'))vjCard(null);return}   /* la hoja se cerró para ir a otro lado: sin viaje */

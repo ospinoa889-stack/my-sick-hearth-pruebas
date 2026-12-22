@@ -156,6 +156,6 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
 - **Canción que no se puede abrir** (borrada de Drive, sin permiso, sin internet, dañada): avisa y sigue con la próxima; con
   archivos dañados, máximo 5 saltos.
 - **Camino del sonido** en Ecualizador: archivo → kHz de salida → corrección. El aparato conectado no se nombra: Chrome en Android no lo dice.
-- Pruebas: 18 suites. Nueva `viaje.test.js` (26). En `audio.test.js` se pone audífono «ninguno» antes del bloque del ecualizador,
+- Pruebas: 18 suites. Nueva `viaje.test.js` (27). En `audio.test.js` se pone audífono «ninguno» antes del bloque del ecualizador,
   porque ahora los Klean vienen puestos y ese bloque mide solo el ecualizador.
 - Sin verificar: fluidez en el celular real, gesto «atrás» de Android con la app instalada, Drive con cuenta real.
