@@ -892,6 +892,7 @@
   <button class="mi" id="optQueue"><svg viewBox="0 0 24 24"><path d="M3 6h12v2H3zm0 5h12v2H3zm0 5h8v2H3zm15-9v7.1a3 3 0 1 0 2 2.8V8h3V6h-5z"/></svg>A continuación<small id="sQueue"></small></button>
   <button class="mi" id="optShuf"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-1.8-1.8-3.9 3.9-1.4-1.4 3.9-3.9zM3 6.5h3.6c1.2 0 2.3.6 3 1.5l5.6 7.5c.2.3.6.5 1 .5H17v-2l4 3-4 3v-2h-1.8c-1.2 0-2.3-.6-3-1.5L6.6 8.5c-.2-.3-.6-.5-1-.5H3zM3 16h2.5c.4 0 .8-.2 1-.5l1.2-1.6 1.2 1.6L8.5 17.5c-.7.9-1.8 1.5-3 1.5H3z"/></svg>Aleatorio<small id="sShuf">apagado</small></button>
   <button class="mi" id="optRep"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>Repetir<small id="sRep">apagado</small></button>
+  <button class="mi hide" id="optSeg"><svg viewBox="0 0 24 24"><path d="M18.6 6.6c-1.5 0-2.9.6-4 1.7L12 10.7 9.4 8.3a5.6 5.6 0 0 0-4-1.7 5.4 5.4 0 0 0 0 10.8c1.5 0 2.9-.6 4-1.7L12 13.3l2.6 2.4c1 1.1 2.5 1.7 4 1.7a5.4 5.4 0 0 0 0-10.8zM8 14.3c-.7.7-1.6 1.1-2.6 1.1a3.4 3.4 0 0 1 0-6.8c1 0 1.9.4 2.6 1.1l2.5 2.3zm10.6 1.1c-1 0-1.9-.4-2.6-1.1L13.5 12 16 9.7c.7-.7 1.6-1.1 2.6-1.1a3.4 3.4 0 0 1 0 6.8z"/></svg>Al terminar, seguir con parecidas<small id="sSeg">sí</small></button>
   <button class="mi" id="optEq"><svg viewBox="0 0 24 24"><path d="M5 3v8.1a2.5 2.5 0 0 0 0 4.8V21h2v-5.1a2.5 2.5 0 0 0 0-4.8V3zm6 0v3.1a2.5 2.5 0 0 0 0 4.8V21h2V10.9a2.5 2.5 0 0 0 0-4.8V3zm6 0v8.1a2.5 2.5 0 0 0 0 4.8V21h2v-5.1a2.5 2.5 0 0 0 0-4.8V3z"/></svg>Ecualizador<small id="sEq">plano</small></button>
   <button class="mi" id="optVelAud"><svg viewBox="0 0 24 24"><path d="M4 6l8 6-8 6zm9 0l8 6-8 6z"/></svg>Velocidad y tono<small id="sVelAud">1×</small></button>
   <button class="mi" id="optSound"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>Sonido mejorado<small id="sSound">sí</small></button>
@@ -1155,6 +1156,8 @@ const updateSlide = () => $('slide').classList.toggle('show', audio.paused && ha
 /* Cola de canciones: la demo + lo que abras o arrastres */
 const queue = [{ demo: true }];
 let qi = 0, demoBlob = null, shuffle = false, repeat = 'off', switching = false;
+/* al terminar la cola, seguir con canciones parecidas de Tu música (lo arma inicio). Clave nueva; si no existe, está encendido */
+let seguir = (() => { try { return localStorage.getItem('musica.v2.seguir') !== '0'; } catch (e) { return true; } })();
 /* Al terminar una canción: si la que sigue no se puede abrir (Drive sin internet y no está guardada), se prueba con las
    siguientes en vez de quedarse en silencio. Solo avisa la primera vez. */
 async function playNextOk(first) {
@@ -1322,6 +1325,7 @@ function paintModes() {
   $('iShuf').classList.toggle('on', shuffle); $('iRep').classList.toggle('on', repeat !== 'off'); $('iRep').classList.toggle('one', repeat === 'one');
   $('optShuf').classList.toggle('on', shuffle); $('optRep').classList.toggle('on', repeat !== 'off');
   $('menubtn').classList.toggle('has', shuffle || repeat !== 'off' || sleepIdx > 0);
+  $('sSeg').textContent = seguir ? 'sí' : 'no'; $('optSeg').classList.toggle('on', seguir);
   $('sShuf').textContent = shuffle ? 'activo' : 'apagado'; $('sRep').textContent = repeat === 'off' ? 'apagado' : repeat === 'all' ? 'todas' : 'una canción';
 }
 $('optShuf').addEventListener('click', () => { shuffle = !shuffle; PREP.clear(); if (shuffle) shuffleOn(); else shuffleOff(); paintModes(); toast(shuffle ? 'Aleatorio activado: no repite hasta pasar por todas' : 'Aleatorio apagado: vuelve el orden original'); prepSoon(); if (PS.kind === 'cola') renderQueue(); });
@@ -1999,6 +2003,18 @@ const barV = new Float32Array(BARS);
 const motes = Array.from({ length: 48 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 2 + .8, s: Math.random() * .6 + .4, p: Math.random() * 6.28 }));
 const ripples = [];
 let ac = null, acTried = false, analyser = null, freq = null;
+/* nivel de la música para el brillo de la barra de abajo del inicio (la lee el inicio, unas 12 veces por segundo, solo mientras esa barra
+   se ve, o sea con el reproductor cerrado: no se cruza con las ondas de aquí). Es el volumen de lo que suena ahora (RMS de la onda) en una
+   escala de 0 a 1: -32 dBFS o menos = 0, -8 dBFS = 1, como lo oye el oído (en decibeles). -1 si no hay motor de audio. */
+let nivBuf = null;
+window.__nivel = () => {
+  if (!analyser || !ac || ac.state !== 'running' || audio.paused) return -1;
+  if (!nivBuf || nivBuf.length !== analyser.fftSize) nivBuf = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(nivBuf);
+  let s = 0; for (let i = 0; i < nivBuf.length; i++) s += nivBuf[i] * nivBuf[i];
+  const db = 10 * Math.log10(s / nivBuf.length + 1e-12);
+  return Math.max(0, Math.min(1, (db + 32) / 24));
+};
 let vizRunning = false, vizS = 0, vizDpr = 1, lastT = 0, lastBass = 0, beatCd = 0, boostUntil = 0, frameN = 0, lastActive = 0;
 let colAccent = '#e98074', colC1 = '#44318d', colC2 = '#2a1b3d', tphase = 0;
 
@@ -4695,6 +4711,26 @@ addEventListener('load', paintEqName); paintEqName();
 (function () {
   if (window.parent === window) return;
   const tell = m => parent.postMessage(m, '*');
+  /* === PARECIDAS === Al empezar la última canción de la cola (sin aleatorio ni repetir, que nunca se acaban), se le piden a inicio
+     canciones parecidas de Tu música: llegan al final de la cola y la música sigue sola, con el fundido de siempre, en vez de
+     quedarse en pausa en la primera. Al empezar la última de esas, se piden otras (como una radio). Se apaga en el menú. */
+  let askedFor = null;
+  const askMore = () => {
+    if (!seguir || shuffle || repeat !== 'off' || !queue.length || qi < queue.length - 1) return;
+    const it = queue[qi]; if (!it || !it.meta || !it.meta.p || askedFor === it) return;
+    askedFor = it;
+    tell({ type: 'msh-mas', p: it.meta.p, ps: queue.slice(-30).map(x => x.meta && x.meta.p).filter(Boolean) });
+  };
+  audio.addEventListener('play', () => {
+    askMore();
+    const it = queue[qi], prev = queue[qi - 1];   // la primera parecida que suena: se dice una vez, para que no parezca un error
+    if (it && it.meta && it.meta.auto && !(prev && prev.meta && prev.meta.auto) && !it.dicho) { it.dicho = 1; toast('Sigue sonando música parecida a lo que escuchabas', 3200); }
+  });
+  $('optSeg').classList.remove('hide');
+  $('optSeg').addEventListener('click', () => { seguir = !seguir; try { localStorage.setItem('musica.v2.seguir', seguir ? '1' : '0'); } catch (e) {} paintModes();
+    toast(seguir ? 'Al terminar, sigue con canciones parecidas de tu música' : 'Al terminar, la música se detiene'); if (!audio.paused) askMore(); });
+  $('optRep').addEventListener('click', () => { if (!audio.paused) askMore(); });
+  $('optShuf').addEventListener('click', () => { if (!audio.paused) askMore(); });
   // inicio manda solo el archivo tocado; los demás se piden por la ruta cuando toca (msh-need -> msh-file)
   const waits = new Map(); let rid = 0;
   /* pre: es para adelantar la siguiente, no porque la pediste. Una canción de Google Drive puede tardar en bajar: se espera hasta

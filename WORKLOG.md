@@ -104,3 +104,23 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
   reproductor. La X la esconde sin borrar lo guardado. Va en gestos.test.js (24), en una página «recién abierta».
   Se probó si la canción de prueba del reproductor precalentado «gastaba» la oportunidad de retomar (`posFirst`): no la gasta, porque
   con y sin cambio retoma en 28 s. El cambio se revirtió y el reproductor quedó igual.
+
+## Ronda 7 (22 dic 2026): lo que pidió Ange tras probar el remasterizado
+- **Seguir con parecidas**: al empezar la última canción de la cola (sin aleatorio ni repetir), el reproductor pide más (`msh-mas`) e inicio
+  responde con `libRelated`: hasta 15 de Tu música, al final de la cola, marcadas `auto`. Se elige por: mismo género (el que el reproductor
+  guardó en `musica.v2.escuchasInfo.s` al sonar; se comparan las 6 primeras letras de cada palabra), artistas juntos en tus listas, otros
+  discos del mismo artista, artistas oídos los mismos días y ritmo y energía del Flow. Nada de lo que acaba de sonar ni de lo oído en 3 h;
+  máximo 3 por artista y 2 por disco; sin dos seguidas del mismo artista. Al empezar la última de esas se piden otras (radio). Opción en el
+  menú del reproductor: «Al terminar, seguir con parecidas» (`musica.v2.seguir`, encendida si no existe). `tests/parecidas.test.js` (17).
+- **Plano / 3D**: botón al lado de la brújula (`#vistaGo`). `CAR.fm` va de 0 (3D) a 1 (plano) con un resorte sin rebote (~0,45 s) y
+  `place()` mezcla las dos posiciones; en los extremos escribe exactamente las mismas transformaciones de antes. Se guarda en
+  `musica.v2.carrusel`; sin elegir, sigue al nivel de efectos (Ligero = plano).
+- **Brillo de la barra de abajo**: capa `.mgl` con un degradado de los colores de la portada (palOf; blanco y negro = plateado). Inicio lee
+  `__nivel()` del reproductor (RMS en dB, -32..-8 dBFS -> 0..1) 12 veces por segundo, lo suaviza (sube 0,4 s, baja 1,3 s) y solo cambia la
+  opacidad (0,08 a 0,46). Apagado en pausa, con la barra escondida, en segundo plano o con el panel de notificaciones. 0,36 ms por segundo
+  con CPU ×4.
+- **Sin saltos al abrir**: simulado en Chromium, una barra del sistema que aparece y se va en 0,35 s subía las portadas 30 px y las
+  volvía a bajar. Ahora, si solo cambia el alto, se espera 0,5 s (`rzWait`) y si volvió al tamaño de antes no se reacomoda nada (carrusel,
+  corazón, partículas). Si las barras se quedan, las portadas se deslizan a su centro nuevo (FLIP de 0,42 s). La pantalla completa en sí
+  (la de Android o la de Chrome) no se toca: ver la nota en el informe.
+- `tests/vista.test.js` (16): plano/3D, brillo, sin saltos. Con cada cambio quitado, sus comprobaciones fallan.
