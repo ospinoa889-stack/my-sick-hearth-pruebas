@@ -84,3 +84,9 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
   corrige durante 5 cuadros. Sin eso caía 4 filas tarde (lo detecta gestos.test.js). Filas de Tu música estimadas en 70 px (miden 70).
 - El menú de los tres puntitos nace desde el botón (180 ms, 0,92 → 1).
 - Pruebas: gestos.test.js con 16 comprobaciones. Fallan contra b2fe105, y la corrección del salto falla si se quita `railFix`.
+- «Reproducir después» (botón redondo junto a Aleatorio en la hoja de un disco o una lista): mete el disco entero tras lo que suena,
+  sin cortarlo. Usa `msh-enqueue` con varias canciones, que el reproductor ya aceptaba: si alguna ya estaba en la cola, la mueve y no
+  la duplica. Si no suena nada, reproduce el disco. Va en gestos.test.js (18).
+- Arranque a 4× más lento, comparado con 7e54ac2: los scripts cuestan lo mismo (±8 ms) y el parseo +21 ms. El primer dibujo sigue en
+  ~1 s. Los `LayoutView::HitTest` de 189 ms de la traza son el primer acomodo de la página, una sola vez: después de arrancar,
+  `elementFromPoint` tarda menos de 1 ms en cada pantalla.

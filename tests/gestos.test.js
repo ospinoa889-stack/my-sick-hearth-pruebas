@@ -3,6 +3,7 @@
 //  - un arrastre corto y lento no cambia nada y vuelve a su lugar
 //  - hacia arriba abre el reproductor; un toque también; el botón de pausa sigue pausando sin abrirlo
 //  - con una sola canción en la cola, deslizar no rompe nada: vuelve a su lugar con la misma canción
+//  - «Reproducir después» en la hoja de un disco: lo mete entero tras lo que suena (sin cortarlo); si no suena nada, lo reproduce
 //  - índice A–Z de Tu música: aparece al bajar a la lista, salta a la letra con burbuja; no sale con menos de 30 filas ni en otras hojas
 // Uso: node tests/gestos.test.js   (desde la raíz del proyecto). Sale con 1 si algo falla.
 const { chromium } = require('playwright');
@@ -92,6 +93,19 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/p
     r.barra = getComputedStyle(document.getElementById('rail')).display; return r });
   ok(`sin índice con menos de 30 filas (Artistas: ${otros.art}), en Recientes, en un álbum ni en el buscador`, otros.art.startsWith('false') && !otros.rec && !otros.alb && !otros.bus);
   ok(`la barrita de arriba del inicio sigue visible (display ${otros.barra})`, otros.barra !== 'none');
+
+  // «Reproducir después» de un disco entero
+  const cola = () => p.evaluate(() => document.querySelector('#player iframe').contentWindow.eval('[queue.map(x => x.meta && x.meta.al), qi]'));
+  await p.evaluate(async () => { const f = new File([await (await fetch('tests/fixtures/prueba1.mp3')).blob()], 'prueba1.mp3', { type: 'audio/mpeg' }); LIB.files = new Map(LIB.tracks.map(t => [t.p, f]));
+    libStop(); closeSheet(); openSheet(ALB.findIndex(a => a.real && a.n === 'Disco 1')) }); await sleep(900);
+  await p.click('#tl [data-play="next"]'); await sleep(3000);
+  const c0 = await cola();
+  ok(`sin nada sonando, «Reproducir después» reproduce el disco (${c0[0].length} en la cola, suena «${await tit()}»)`, c0[0].length === 6 && c0[0].every(x => x === 'Disco 1') && /Tema 1/.test(await tit()));
+  await p.evaluate(() => { document.getElementById('pBack').click(); closeSheet(); openSheet(ALB.findIndex(a => a.real && a.n === 'Disco 2')) }); await sleep(900);
+  await p.click('#tl [data-play="next"]'); await sleep(900);
+  const c1 = await cola(), av = await p.evaluate(() => document.getElementById('toast').textContent);
+  ok(`con algo sonando, el disco entra justo después sin cortarla («${av}»): ${c1[0].slice(0, 8).join(', ')}…`,
+    c1[1] === 0 && c1[0].length === 12 && c1[0][0] === 'Disco 1' && c1[0].slice(1, 7).every(x => x === 'Disco 2') && c1[0].slice(7).every(x => x === 'Disco 1') && /6 canciones/.test(av));
   ok('sin errores de JavaScript ' + errs.join(' | '), !errs.length);
 
   await b.close(); srv.close();

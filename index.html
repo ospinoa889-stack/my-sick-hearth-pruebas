@@ -177,6 +177,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;transition:op
 #shm{margin-top:6px;font-size:12.5px;color:#ffffff80;letter-spacing:.01em}#shm:empty{display:none}
 .sh-acts{display:flex;gap:10px;padding:2px 10px 14px}
 .sh-acts .pill{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px 0 16px;font-weight:500}
+.sh-acts .pill.ico{width:44px;padding:0;justify-content:center;flex:none}.sh-acts svg.st{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}
 .sh-acts svg{width:18px;height:18px;fill:currentColor}
 .sh-acts .pri{background:#ff3d52;border-color:#ff3d52;color:#170a0e;font-weight:650}
 .tr.now div b{color:#ff5c6e}
@@ -1196,7 +1197,7 @@ function renderSheet(){shCover(openA);
   const qs=play.map(t=>{const lt=BP.get(t.p);return lt&&lt.q}),allLoss=qs.length&&qs.every(q=>q&&q.l);
   const shm=document.getElementById('shm');shm.dataset.base=L.length?[L.length+(L.length===1?' canción':' canciones'),secs>=60?Math.round(secs/60)+' min':'',allLoss?'Sin pérdida':''].filter(Boolean).join(' · '):'';
   shm.textContent=[shm.dataset.base,window.gdMeta?gdMeta(L):''].filter(Boolean).join(' · ');   /* Google Drive: cuántas están guardadas en el cel */
-  const acts=play.length?`<div class="sh-acts"><button class="pill pri" data-play="all"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>Reproducir</button><button class="pill" data-play="shuf"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-1.8-1.8-3.9 3.9-1.4-1.4 3.9-3.9zM3 6.5h3.6c1.2 0 2.3.6 3 1.5l5.6 7.5c.2.3.6.5 1 .5H17v-2l4 3-4 3v-2h-1.8c-1.2 0-2.3-.6-3-1.5L6.6 8.5c-.2-.3-.6-.5-1-.5H3zM3 16h2.5c.4 0 .8-.2 1-.5l1.2-1.6 1.2 1.6L8.5 17.5c-.7.9-1.8 1.5-3 1.5H3z"/></svg>Aleatorio</button>${window.gdDlBtn?gdDlBtn(L):''}</div>`:'';
+  const acts=play.length?`<div class="sh-acts"><button class="pill pri" data-play="all"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>Reproducir</button><button class="pill" data-play="shuf"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-1.8-1.8-3.9 3.9-1.4-1.4 3.9-3.9zM3 6.5h3.6c1.2 0 2.3.6 3 1.5l5.6 7.5c.2.3.6.5 1 .5H17v-2l4 3-4 3v-2h-1.8c-1.2 0-2.3-.6-3-1.5L6.6 8.5c-.2-.3-.6-.5-1-.5H3zM3 16h2.5c.4 0 .8-.2 1-.5l1.2-1.6 1.2 1.6L8.5 17.5c-.7.9-1.8 1.5-3 1.5H3z"/></svg>Aleatorio</button><button class="pill ico" data-play="next" aria-label="Reproducir después de lo que suena" title="Reproducir después"><svg class="st" viewBox="0 0 24 24"><path d="M4 6h10M4 11h10M4 16h6M15 14.5v6l5-3z"/></svg></button>${window.gdDlBtn?gdDlBtn(L):''}</div>`:'';
   const ord=L.length>2?`<div class="seg ord">${ORD_T.map(([k,n])=>`<button data-ord="${k}" class="${ordT===k?'on':''}">${k==='orig'&&a.hist?'Reciente':n}</button>`).join('')}</div>`:'';
   const MK=window.gdMark||(()=>'');
   tl.innerHTML=acts+ord+(L.length?L.map((t,i)=>`<div class="tr${t.p&&t.p===NP?' now':''}${t.p&&window.gdDim&&gdDim(t.p)?' noff':''}" data-id="${HE(t.id)}"${t.p?` data-p="${HE(t.p)}"`:''}><i>${t.p&&t.p===NP?'<span class="eqb"><u></u><u></u><u></u></span>':i+1}</i><div><b>${HE(t.t)}</b><span>${HE(t.a)}${a.hist?(t.w?(t.a?' · ':'')+t.w:''):(a.fav||a.pl||(t.p&&!a.real))?' · '+HE(t.al):''}</span></div>${t.p?MK(t.p):''}${t.d?`<em>${libFmt(t.d)}</em>`:''}<button class="${favs.has(t.id)?'f':''}" aria-label="Favorita">${HS}</button>${t.p?MAS:''}</div>`).join(''):'')+(L.length?'':a.fav?'<div class="empty">Aún no tienes favoritas.<br>Toca el corazón en cualquier canción.</div>':'<div class="empty">Aún no hay canciones aquí.<br>Repártelas desde Tu música › Pegar reparto.</div>')}
@@ -1243,6 +1244,7 @@ tl.addEventListener('click',e=>{const r=e.target.closest('.tr');if(!r)return;con
   else toast('Estas son de muestra. Carga tu música con la nota musical de arriba.')});
 tl.addEventListener('click',e=>{const b=e.target.closest('[data-play]');if(!b)return;e.stopPropagation();
   const a=ALB[openA];if(!a)return;const L=sheetList(a).filter(t=>t.p);if(!L.length)return;
+  if(b.dataset.play==='next'){MOV.hap(6);window.libQueueMany&&libQueueMany(L.map(t=>t.p),true);return}
   const sh=b.dataset.play==='shuf';MOV.hap(6);libPlay(L,(sh?L[Math.floor(Math.random()*L.length)]:L[0]).id,{shuffle:sh})},true);
 tl.addEventListener('click',e=>{const b=e.target.closest('[data-ord]');if(!b)return;e.stopPropagation();ordT=b.dataset.ord;try{localStorage.setItem('msh.ordenT',ordT)}catch(x){}renderSheet()},true);
 document.getElementById('favGo').onclick=()=>{closeSheet();setI(ALB.length-1)};
@@ -2297,9 +2299,15 @@ window.libQueue=(p,next)=>{const lt=libByP().get(p);if(!lt)return;
   const t={id:'f:'+p,t:lt.t,a:lt.a||lt.aa||'',al:lt.al||'',p,d:lt.d};
   if(!sent||!ready||!frame||!nowP){libPlay([t],t.id);return}   /* no suena nada: se reproduce de una */
   if(p===nowP){toast('Esa es la que está sonando');return}
-  const ck=trackCk(lt);
-  frame.contentWindow.postMessage({type:'msh-enqueue',next:!!next,meta:[{p,t:t.t,a:t.a,al:t.al,d:t.d,q:lt.q,k:lt.k,ck:lt.al?lt.k:'t|'+lt.p,cv:ck?LIB.covers.get(ck):null,cvArt:!!ck&&ck!==lt.k&&ck!==lt.ck}]},'*');
+  frame.contentWindow.postMessage({type:'msh-enqueue',next:!!next,meta:[qMeta(lt)]},'*');
   toast(next?'Sonará después de esta canción':'Añadida al final de la cola')};
+const qMeta=lt=>{const ck=trackCk(lt);return {p:lt.p,t:lt.t,a:lt.a||lt.aa||'',al:lt.al||'',d:lt.d,q:lt.q,k:lt.k,ck:lt.al?lt.k:'t|'+lt.p,cv:ck?LIB.covers.get(ck):null,cvArt:!!ck&&ck!==lt.k&&ck!==lt.ck}};
+/* un disco o una lista entera después de lo que suena (sin cortarlo); si no suena nada, se reproduce de una */
+window.libQueueMany=(ps,next)=>{const BP=libByP(),L=ps.map(p=>BP.get(p)).filter(Boolean);if(!L.length)return;
+  if(!sent||!ready||!frame||!nowP){const T=L.map(lt=>({id:'f:'+lt.p,t:lt.t,a:lt.a||lt.aa||'',al:lt.al||'',p:lt.p,d:lt.d}));libPlay(T,T[0].id);return}
+  const M=L.filter(lt=>lt.p!==nowP).map(qMeta);if(!M.length){toast('Esa es la que está sonando');return}
+  frame.contentWindow.postMessage({type:'msh-enqueue',next:!!next,meta:M},'*');
+  toast(M.length===1?'Sonará después de esta canción':M.length+' canciones sonarán después de esta')};
 window.libPlay=async(list,id,opts)=>{
   const real=list.filter(t=>t.p);if(!real.length)return;
   if(!await permitted({list:real.map(t=>t.p),offer:true})){toast('Sin permiso no puedo leer la carpeta. Vuelve a tocar la canción y elige «Permitir».');return}
