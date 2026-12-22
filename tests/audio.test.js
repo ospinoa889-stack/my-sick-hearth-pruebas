@@ -143,6 +143,24 @@ const near = (a, b, m, tol = .02) => { assert.ok(Math.abs(a - b) <= tol, m + ` (
   await page.click('[data-e10d="Mi grave"]'); await page.waitForTimeout(200);
   eq(await page.evaluate(() => localStorage.getItem('musica.v2.eqPresets')), '[]', 'borrar el preset lo quita de localStorage');
 
+  // ---- margen del ecualizador: se baja lo que de verdad sube la curva sumada (bandas vecinas se pisan) ----
+  const pk = await page.evaluate(async () => { const E = AudioEngine, ctx = E.nodes.wet.context, a = document.getElementById('audio'), r = {};
+    const pico = async () => { a.currentTime = 0; await a.play(); await new Promise(z => setTimeout(z, 300)); const o = ctx.createAnalyser(), s = ctx.createAnalyser(); o.fftSize = s.fftSize = 2048; E.nodes.wet.connect(o); E.nodes.pre.connect(s);
+      const bo = new Float32Array(2048), bs = new Float32Array(2048); let mo = 0, ms = 0; const t0 = performance.now();
+      while (performance.now() - t0 < 2000) { o.getFloatTimeDomainData(bo); s.getFloatTimeDomainData(bs); for (let i = 0; i < 2048; i++) { mo = Math.max(mo, Math.abs(bo[i])); ms = Math.max(ms, Math.abs(bs[i])) } await new Promise(z => setTimeout(z, 20)) }
+      E.nodes.wet.disconnect(o); E.nodes.pre.disconnect(s); return 20 * Math.log10(mo / ms) };
+    E.setEnhanced(true); E.setPreset('plano');
+    E.setGains10(new Array(10).fill(0)); r.plano = E.eqPeakDb();
+    E.setGains10(new Array(10).fill(12)); r.todo = E.eqPeakDb(); await new Promise(z => setTimeout(z, 400)); r.sube = await pico();
+    E.setGains10([12, 12, 12, 0, 0, 0, 0, 0, 0, 0]); r.graves = E.eqPeakDb();
+    E.setGains10([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); E.setPreset('rock'); r.rock = E.eqPeakDb();
+    E.setPreset('plano'); E.setGains10(new Array(10).fill(0)); return r });
+  near(pk.plano, 0, 'con todo plano no se baja nada', .05);
+  ok(pk.todo > 16 && pk.todo < 20, `las 10 bandas a +12 suben ${pk.todo.toFixed(1)} dB de verdad (antes se compensaban 12)`);
+  ok(pk.sube < 1, `con las 10 bandas a +12 el pico de salida queda a ${pk.sube.toFixed(1)} dB del de la fuente (antes unos +6)`);
+  ok(pk.graves > 14 && pk.graves < 18.5, `tres bandas graves vecinas a +12 suben ${pk.graves.toFixed(1)} dB juntas`);
+  ok(pk.rock >= 0 && pk.rock < 12, `el preset Rock compensa ${pk.rock.toFixed(1)} dB`);
+
   // ---- claves viejas intactas ----
   const v1 = await viejas();
   eq(JSON.stringify(v1), JSON.stringify(v0), 'musica.eq, musica.eqPropio y musica.sonidoMejorado no cambiaron');

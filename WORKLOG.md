@@ -46,3 +46,18 @@ y probadas en Chromium, más lo complicado que se pueda hacer. Lo imposible qued
   carTick por cuadro 1.56 al arrastrar y 2.48 al frenar → 1.00.
 - Verificado: 11 suites OK; gpu.test.js 25/25 (las pruebas nuevas fallan con el código anterior).
 - Sin verificar: fluidez real en el Redmi Note 14 4G (aquí Chromium dibuja sin GPU).
+
+## Remasterizado, ronda 1 (22 dic 2026)
+Investigación de diseño en `docs/investigacion/diseno-pro.md` (Apple HIG, Material 3 en el código de Android, curvas de iOS de Ionic/Vaul,
+Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
+- Buscar y explorar: con el buscador vacío se ven Recientes (`msh.v2.busquedas`, se borran), Tus artistas y todas las tarjetas del
+  inicio en cuadrícula (app primero, tus álbumes A–Z con letras guía); tocar una lleva el carrusel ahí. Portadas al entrar a la vista.
+- Búsqueda tolerante a errores de dedo o dictado (1 letra, 2 si la palabra es larga) solo cuando nada coincide tal cual.
+- Texto de búsqueda normalizado una vez por canción (WeakMap): con 4000 canciones a 4× más lento, teclear 150 → 80-100 ms.
+- Filas de las listas con `content-visibility:auto`: 400 álbumes en «Tu música» se acomodan en 15 ms en vez de 67-149 ms (4×).
+- Diseño: títulos de 300 a 500 (carrusel) y 650 (hoja); botones, pastillas y segmentos se hunden al tocar (160 ms, curva de salida);
+  sin recuadro gris de Chrome al tocar en el reproductor.
+- Audio: el margen del ecualizador se calcula con la curva sumada real (240 frecuencias). Con las 10 bandas a +12 la curva sube 18,4 dB
+  y antes se compensaban 12 → el pico salía ~6 dB arriba. Ahora queda al nivel de la fuente; y con subidas en zonas distintas ya no
+  se baja el doble de lo necesario.
+- Verificado: 12 suites OK (nueva: buscar.test.js 18/18; audio 37).

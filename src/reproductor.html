@@ -30,7 +30,7 @@
     --muted: rgba(255,255,255,.62);
     /* sin transición de colores en :root: recalculaba el estilo de toda la página en cada cuadro justo al cambiar de canción (los tirones) */
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }   /* sin el recuadro gris de Chrome al tocar: cada botón ya tiene su :active */
   html, body { height: 100%; }
   body {
     font-family: Mulish, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -2235,11 +2235,38 @@ const AudioEngine = window.AudioEngine = (() => {
     src.connect(dry); dry.connect(ctx.destination);   // camino directo, sin procesar
     E.nodes = { pre, kar, eq, eq10, pan, comp, hpf, hs1, hs2, xf, preamp, lim, wet, dry }; applyComp(true); xf.set(VER.crossfeed, true); kar.set(E.pista, true); applyHp(true); applyHarsh(true); applyEq(true); applyNorm(true); applyMix(true);
   };
+  /* Cuánto sube de verdad la curva completa, en dB. Antes se sumaba el máximo de cada ecualizador por separado: con bandas vecinas
+     subidas a la vez (todo +12) la curva real llega a +18 porque las campanas se pisan, y el pico salía 6 dB más alto; y con subidas
+     en zonas distintas (graves en uno, agudos en el otro) se bajaba el doble de lo necesario. Ahora se mide la respuesta sumada de los
+     filtros en 240 frecuencias (20 Hz a 20 kHz) con copias sin conectar de los mismos filtros. El perfil del audífono cuenta siempre
+     (también en el A/B), así la comparación es al mismo nivel. */
+  let SHD = null;
+  function eqPeakDb(g) {
+    const legacy = () => Math.max(0, ...g) + Math.max(0, ...E.g10) + hpBoost();
+    const ctx = ctxA; if (!ctx) return legacy();
+    try {
+      if (!SHD) {
+        const mk = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+        SHD = { eq: EQ_F.map((f, i) => mk(EQ_T[i], f, EQ_Q[i])), eq10: E.F10.map(f => mk('peaking', f, E.Q10)), hpf: ['lowshelf', 'peaking', 'highshelf'].map(t => mk(t, 1000, .7)),
+          fr: new Float32Array(240), mag: new Float32Array(240), ph: new Float32Array(240), sum: new Float32Array(240) };
+        for (let i = 0; i < 240; i++) SHD.fr[i] = 20 * Math.pow(1000, i / 239);
+      }
+      const hp = HP[E.hp].f;
+      SHD.eq.forEach((b, i) => { b.gain.value = g[i] || 0; });
+      SHD.eq10.forEach((b, i) => { b.gain.value = E.g10[i] || 0; });
+      SHD.hpf.forEach((b, i) => { b.frequency.value = hp[i][0]; b.Q.value = hp[i][1]; b.gain.value = hp[i][2]; });
+      SHD.sum.fill(0);
+      for (const b of [...SHD.eq, ...SHD.eq10, ...SHD.hpf]) { b.getFrequencyResponse(SHD.fr, SHD.mag, SHD.ph); for (let i = 0; i < 240; i++) SHD.sum[i] += 20 * Math.log10(Math.max(1e-6, SHD.mag[i])); }
+      let mx = 0; for (let i = 0; i < 240; i++) if (SHD.sum[i] > mx) mx = SHD.sum[i];
+      return isFinite(mx) ? mx : legacy();
+    } catch (e) { return legacy(); }
+  }
+  E.eqPeakDb = () => eqPeakDb(E.preset === 'auto' ? autoG : (PRESETS[E.preset] || PRESETS.plano).g);
   function applyEq(now) {
     if (!E.nodes) return;
     const g = E.preset === 'auto' ? autoG : (PRESETS[E.preset] || PRESETS.plano).g, t = ctxA.currentTime, tc = now ? 0.001 : .08;
     E.nodes.eq.forEach((b, i) => b.gain.setTargetAtTime(g[i], t, tc));
-    E.nodes.preamp.gain.setTargetAtTime(db2lin(-(Math.max(0, ...g) + Math.max(0, ...E.g10) + hpBoost())), t, tc);   // compensa TODO lo que suben el EQ y el perfil: así el limitador no tiene que entrar a tapar. No depende del A/B: los dos lados suenan con la misma base
+    E.nodes.preamp.gain.setTargetAtTime(db2lin(-eqPeakDb(g)), t, tc);   // baja justo lo que de verdad sube la curva completa (EQ + 10 bandas + perfil): ni satura ni se queda más baja de la cuenta. No depende del A/B: los dos lados suenan con la misma base
   }
   function applyHp(now) {
     if (!E.nodes) return; const t = ctxA.currentTime, tc = now ? .001 : .05, f = HP[E.hp].f;
