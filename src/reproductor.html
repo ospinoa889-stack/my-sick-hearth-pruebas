@@ -516,7 +516,7 @@
 })();
 </script>
 <script>
-/* === LETRAS:MODULO START === (copia de letras.js) */
+/* === LETRAS:MODULO START === (lo pone tools/build.py desde src/letras.js: no editar aquí) */
 /* letras.js — letras para My Sick Hearth.
  *
  * Orden de búsqueda de cada canción:
@@ -860,6 +860,15 @@
     return trabajando;
   }
 
+  /* la canción cambió de ruta (moviste o renombraste la carpeta): su letra se va con ella */
+  async function mover(pares) {
+    for (const [a, b] of pares) try { const g = await leer('id:' + a); if (g && !(await leer('id:' + b))) { await escribir({ ...g, clave: 'id:' + b }); await borrar('id:' + a); } } catch (e) {}
+  }
+
+  /* las letras que pegaste a mano: van en la copia de seguridad */
+  const manuales = async () => { const d = await db(); return new Promise((ok, mal) => { const r = d.transaction(STORE).objectStore(STORE).getAll(); r.onsuccess = () => ok(r.result.filter(x => x.fuente === 'manual')); r.onerror = () => mal(r.error); }); };
+  const ponManuales = async L => { for (const x of L) if (x && x.clave && x.fuente === 'manual') await escribir(x); };
+
   function priorizar(c) {
     const k = claveDe(c);
     const i = cola.findIndex(x => claveDe(x) === k);
@@ -867,11 +876,47 @@
   }
 
   window.Letras = {
-    obtenerLetra, guardarLetraManual, borrarLetraManual, encolar, priorizar,
+    obtenerLetra, guardarLetraManual, borrarLetraManual, encolar, priorizar, mover, manuales, ponManuales,
     lineaEn, parsearLRC, limpiarTitulo, datosDeArchivo, claveDe
   };
 })();
 /* === LETRAS:MODULO END === */
+/* === COMUN:MODULO START === (src/comun.js) */
+/* === COMUN === lo que usan por igual el inicio y el reproductor: género, juntar datos de dos apps abiertas y mover datos si cambió la ruta. */
+/* Género: ID3v1 (lista básica) y normalización de lo que traen las etiquetas.
+   Reglas: "(17)" y "17" -> Rock; "(17)Rock" -> Rock; "(RX)", "(CR)" -> sin género.
+   Varios valores separados por nulo (ID3v2.4) o por ";" -> se usa el PRIMERO (el principal).
+   "/" NO separa: "Hip-Hop/Rap" es un solo género, como en Apple Music. */
+const ID3_GEN = ['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','Alternative Rock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychedelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock'];
+function normGenre(raw) {
+  let g = String(raw == null ? '' : raw).split(/[\0;]/).map(x => x.trim()).find(x => x) || '';
+  let m;
+  if ((m = g.match(/^\((\d{1,3})\)\s*(.*)$/))) g = m[2].trim() || ID3_GEN[+m[1]] || '';
+  else if (/^\d{1,3}$/.test(g)) g = ID3_GEN[+g] || '';
+  else if (/^\((RX|CR)\)/i.test(g)) g = '';
+  return g.slice(0, 40);
+}
+const COMUN = {
+  /* Dos apps abiertas escriben los mismos conteos. m: lo mío, b: lo último que leí o escribí, o: lo que hay guardado ahora (lo puso la otra).
+     Los números se suman por diferencia (o + lo que yo sumé); 'first' es el menor y 'last' el mayor; lo que yo borré se borra. */
+  fusion(m, b, o, k) {
+    if (typeof m === 'number' && typeof o === 'number') return k === 'last' ? Math.max(m, o) : k === 'first' ? Math.min(m, o) : k === 'v' ? m : Math.round((o + m - (typeof b === 'number' ? b : 0)) * 100) / 100;
+    if (m === undefined) return b === undefined ? o : undefined;
+    if (o === undefined) return m;
+    if (!m || !o || typeof m !== 'object' || typeof o !== 'object') return m;
+    if (Array.isArray(m)) return m.map((x, i) => COMUN.fusion(x, b && b[i], o[i]));
+    const r = {}; for (const x of new Set([...Object.keys(o), ...Object.keys(m)])) { const y = COMUN.fusion(m[x], b && b[x], o[x], x); if (y !== undefined) r[x] = y; }
+    return r;
+  },
+  /* pasa los datos de una canción de su ruta vieja a la nueva dentro de { ruta: dato }. Si la nueva ya tenía, se juntan. */
+  pasa(obj, pares) { if (!obj) return; for (const [a, b] of pares) if (obj[a] !== undefined) { obj[b] = COMUN.fusion(obj[a], undefined, obj[b]); delete obj[a]; } },
+  mover(pares, st, inf, ras) {
+    if (st) COMUN.pasa(st.t, pares);
+    if (inf) { COMUN.pasa(inf.s, pares); for (const g of [inf.d, inf.p]) for (const d in g || {}) COMUN.pasa(g[d], pares); }
+    if (ras) for (const [a, b] of pares) if (ras[a]) { ras[b] = ras[a]; delete ras[a]; }
+  }
+};
+/* === COMUN:MODULO END === */
 </script>
 </head>
 <body>
@@ -1373,11 +1418,31 @@ function posSave(force) {
   if (!posKey || !audio.duration || !isFinite(audio.duration)) return;
   const now = performance.now(); if (!force && now - posT < 5000) return; posT = now;
   const t = audio.currentTime;
+  if (window.__importando) return;
   try {
     if (t > 20 && t < audio.duration - 20) localStorage.setItem(LAST_KEY, JSON.stringify({ k: posKey, t: Math.round(t) }));
     else localStorage.removeItem(LAST_KEY);
   } catch (e) {}
+  colaSave(t);
 }
+/* La cola entera y por dónde ibas, desde el primer segundo: así vuelves a lo mismo cierres cuando cierres. Clave nueva: la app
+   original sigue leyendo 'musica.ultimo'. Se guardan como mucho 500 canciones alrededor de la que suena. */
+const COLA_KEY = 'musica.v2.cola';
+function colaSave(t) {
+  const it = queue[qi], k = it && it.meta && it.meta.p; if (!k || k !== posKey) return;
+  const a = Math.max(0, qi - 100), q = queue.slice(a, a + 500).map(x => x.meta && x.meta.p), ps = q.filter(Boolean);
+  const fin = audio.ended && qi === queue.length - 1;
+  try { localStorage.setItem(COLA_KEY, JSON.stringify({ ps, k, t: fin ? 0 : Math.floor(t) })); } catch (e) {}
+}
+/* guardar en el celular: si no cabe, se dice una vez en lugar de perderlo callado */
+let llenoDicho = false;
+function guarda(k, v) {
+  try { localStorage.setItem(k, v); return true; } catch (e) {
+    if (!llenoDicho) { llenoDicho = true; toast('El espacio de la app para guardar tus escuchas está lleno. Exporta tus datos en Ajustes para no perderlos.', 7000); }
+    return false; }
+}
+/* el celular a veces mata la app sin avisar: con la canción recién empezada también queda guardada */
+audio.addEventListener('playing', () => { posT = 0; });
 audio.addEventListener('timeupdate', () => posSave(false));
 audio.addEventListener('pause', () => posSave(true));
 addEventListener('pagehide', () => posSave(true));
@@ -1391,6 +1456,7 @@ function posStart(key) {
   if (!posFirst || !posKey) { posFirst = false; return; }
   posFirst = false;
   try { const r = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); if (r && r.k === posKey && r.t > 20) posPend = r.t; } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(COLA_KEY) || 'null'); if (c && c.k === posKey) posPend = c.t > 3 ? c.t : null; } catch (e) {}
 }
 paintSleep();
 paintModes();
@@ -1835,20 +1901,6 @@ function readTags(buf) {
   return {};
 }
 
-/* Género: ID3v1 (lista básica) y normalización de lo que traen las etiquetas.
-   Reglas: "(17)" y "17" -> Rock; "(17)Rock" -> Rock; "(RX)", "(CR)" -> sin género.
-   Varios valores separados por nulo (ID3v2.4) o por ";" -> se usa el PRIMERO (el principal).
-   "/" NO separa: "Hip-Hop/Rap" es un solo género, como en Apple Music. */
-const ID3_GEN = ['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal','New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska','Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion','Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','Alternative Rock','Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic','Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy','Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave','Psychedelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro','Musical','Rock & Roll','Hard Rock'];
-function normGenre(raw) {
-  let g = String(raw == null ? '' : raw).split(/[\0;]/).map(x => x.trim()).find(x => x) || '';
-  let m;
-  if ((m = g.match(/^\((\d{1,3})\)\s*(.*)$/))) g = m[2].trim() || ID3_GEN[+m[1]] || '';
-  else if (/^\d{1,3}$/.test(g)) g = ID3_GEN[+g] || '';
-  else if (/^\((RX|CR)\)/i.test(g)) g = '';
-  return g.slice(0, 40);
-}
-
 /* ================= Cargar archivos ================= */
 function toast(msg, ms) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -1979,9 +2031,10 @@ function paintTags(tags, m, base, fname) {
   const cl = m.t ? { t: m.t, a: m.a || '' } : cleanTA(tags.title || base, tags.artist || '');   // de Tu música ya viene limpio; un archivo suelto se limpia aquí
   $('title').textContent = cl.t || base;
   $('artist').textContent = cl.a || 'Artista desconocido';
-  onSongInfo($('title').textContent, cl.a, tags.album || m.al, fname);
+  onSongInfo($('title').textContent, cl.a, m.ed && m.al ? m.al : tags.album || m.al, fname);
   // carátula: la del archivo > la del álbum o del artista que manda Tu música > generada. Nunca queda la de la canción anterior.
-  if (tags.picture) { curCov = 'tag'; setCoverBlob(tags.picture); }
+  if (m.cv && m.ed === 2) { curCov = 'ed'; setCoverBlob(m.cv); }   // la que pusiste tú en «Editar datos»
+  else if (tags.picture) { curCov = 'tag'; setCoverBlob(tags.picture); }
   else if (m.cv) { curCov = m.cvArt ? 'art' : 'alb'; setCoverBlob(m.cv); }
   else { curCov = 'gen'; applyCover(genCover(tags.artist || m.a, $('title').textContent)); }
 }
@@ -2372,9 +2425,10 @@ const AudioEngine = window.AudioEngine = (() => {
   function applyNorm(now) {
     if (!E.nodes) return;
     let gdb = 0;
-    if (E.normalize && E.track && isFinite(E.track.lufs)) {
-      gdb = clamp(E.target - E.track.lufs, -12, 6);
-      if (gdb > 0 && E.track.peak > 0) gdb = Math.max(0, Math.min(gdb, -1.5 - 20 * Math.log10(E.track.peak)));   // como Spotify: al subir un tema bajo, el pico no pasa de -1,5 dBFS (sin depender del limitador)
+    const tr = E.lu0 || E.track;   // lu0: el volumen de esta canción ya se conocía de otra vez
+    if (E.normalize && tr && isFinite(tr.lufs)) {
+      gdb = clamp(E.target - tr.lufs, -12, 6);
+      if (gdb > 0) gdb = tr.peak > 0 ? Math.max(0, Math.min(gdb, -1.5 - 20 * Math.log10(tr.peak))) : 0;   // como Spotify: al subir un tema bajo, el pico no pasa de -1,5 dBFS (sin depender del limitador)
     }
     E.gainDb = gdb; E.nodes.pre.gain.setTargetAtTime(db2lin(gdb), ctxA.currentTime, now ? .001 : .25);
   }
@@ -2627,11 +2681,13 @@ const AudioEngine = window.AudioEngine = (() => {
   E.rasgos = (() => { try { const o = JSON.parse(localStorage.getItem(RAS_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } })();
   E.featuresOf = tr => { const d = tr.duration || 1, on = tr.onsets || {}, dn = ((on.kick || []).length + (on.snare || []).length) / d, o = (tr.spectrum && tr.spectrum.octaveDb) || [];
     const br = o.length > 7 ? (o[6] + o[7]) / 2 - (o[2] + o[3]) / 2 : 0;
-    return { bpm: Math.round(tr.bpm || 0), dn: +dn.toFixed(2), lu: tr.lufs, br: +br.toFixed(1), d: Math.round(d) }; };
-  E.saveRasgos = (k, tr) => { if (!k || k === 'demo' || !tr) return; E.rasgos[k] = E.featuresOf(tr); try { localStorage.setItem(RAS_KEY, JSON.stringify(E.rasgos)); } catch (e) {} };
+    return { bpm: Math.round(tr.bpm || 0), dn: +dn.toFixed(2), lu: tr.lufs, br: +br.toFixed(1), d: Math.round(d), pk: tr.peak }; };
+  E.saveRasgos = (k, tr) => { if (!k || k === 'demo' || !tr) return; E.rasgos[k] = E.featuresOf(tr); guarda(RAS_KEY, JSON.stringify(E.rasgos)); };
   E._process = ab => process(ab, runId);   // para la tanda de fondo: si empieza a analizarse la canción que suena, la tanda cede
   E.analyze = async function (url) {
-    if (document.hidden) {   // en segundo plano no se analiza: se hace al volver; mientras, se mantiene la ganancia anterior
+    /* pantalla apagada: si ya se sabe su volumen (lu0), basta con eso y el análisis completo (los golpes, para las partículas) espera a que
+       vuelvas. Si nunca se midió, se mide ahora, una sola vez: antes sonaba con la ganancia de la canción anterior. */
+    if (document.hidden && E.lu0) {
       const my = ++runId;
       await new Promise(r => document.addEventListener('visibilitychange', function f() { if (!document.hidden) { document.removeEventListener('visibilitychange', f); r(); } }));
       if (my !== runId || audio.src !== url) return;
@@ -2642,7 +2698,7 @@ const AudioEngine = window.AudioEngine = (() => {
       const buf = await (await fetch(url)).arrayBuffer(); if (id !== runId) return;
       const ab = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(buf); if (id !== runId) return;
       const tr = await process(ab, id); if (!tr || id !== runId) return;
-      tr.analysisMs = Math.round(performance.now() - t0); autoG = tr.spectrum.autoEq; E.track = tr; E.ready = true; E.status = 'listo';
+      tr.analysisMs = Math.round(performance.now() - t0); autoG = tr.spectrum.autoEq; E.track = tr; E.lu0 = null; E.ready = true; E.status = 'listo';
       try { E.saveRasgos(keyOf(queue[qi]), tr); } catch (e) {}
       frequencyData.bpm = tr.bpm; applyNorm(false); applyHarsh(false); if (E.preset === 'auto') applyEq(false);
       try { if (PS.kind === 'eq') PS.refresh(); } catch (e) {}
@@ -2680,6 +2736,9 @@ const AudioEngine = window.AudioEngine = (() => {
   let anaT = 0, anaSrc = '';
   /* canción nueva: la línea de tiempo que hay es de la anterior. Antes las partículas seguían los golpes de la canción vieja
      hasta que terminaba el análisis de la nueva; ahora se sueltan y, mientras llega, siguen el sonido en vivo. */
+  /* al empezar una canción que ya se midió otra vez, su volumen se pone desde el primer segundo */
+  audio.addEventListener('loadstart', () => { if (!audio.src || audio.src === anaSrc) return; const r = E.rasgos[keyOf(queue[qi])]; E.lu0 = r && isFinite(r.lu) ? { lufs: r.lu, peak: r.pk || 0 } : null; if (E.lu0 && window.__normYa) window.__normYa(); });
+  window.__normYa = () => applyNorm(false);
   audio.addEventListener('loadstart', () => { if (audio.src && audio.src !== anaSrc) { E.ready = false; ptr.kick = ptr.snare = ptr.hat = 0; frequencyData.bpm = 0; } });
   audio.addEventListener('playing', () => { const s = audio.src; if (!s || s === anaSrc) return; anaSrc = s; clearTimeout(anaT); anaT = setTimeout(() => { if (audio.src === s) E.analyze(s); }, 4000); });
   // el preset de cada canción (tabla PRESETS / código del usuario) llega por el evento 'preset' con detail.eq
@@ -4452,19 +4511,24 @@ function ytAjHTML() {
     '<div class="eqg"><button class="eqp on" id="ytAjSave">Guardar</button>' + (k ? '<button class="eqp" id="ytAjNo">Cancelar</button>' : '') + '</div>';
 }
 $('psB').addEventListener('keydown', e => { if (e.target && e.target.id === 'ytAjIn') { e.stopPropagation(); if (e.key === 'Enter') $('ytAjSave').click(); } }, true);
-function ajExportar() {
-  const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^(musica\.|msh\.|gestos-pistas)/.test(k)) o[k] = localStorage.getItem(k); }
-  const blob = new Blob([JSON.stringify({ app: 'My Sick Hearth', v: 1, fecha: new Date().toISOString(), datos: o }, null, 1)], { type: 'application/json' });
+async function ajExportar() {
+  stSave(true); posSave(true);
+  const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^(musica\.|msh\.|gestos-pistas)/.test(k) && k !== 'msh.gdTok') o[k] = localStorage.getItem(k); }
+  let extra = null; try { extra = parent !== window && parent.__memSale ? await parent.__memSale() : null; } catch (e) {}   // playlists, cambios de datos, portadas y letras puestas a mano
+  const blob = new Blob([JSON.stringify({ app: 'My Sick Hearth', v: 1, fecha: new Date().toISOString(), datos: o, extra }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mis-ajustes-my-sick-hearth.json'; document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('Ajustes exportados');
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('Copia guardada: favoritas, playlists, escuchas y ajustes');
 }
 function ajImportar() {
   const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'application/json,.json' });
-  i.onchange = () => { const f = i.files[0]; if (!f) return; f.text().then(t => {
+  i.onchange = () => { const f = i.files[0]; if (!f) return; f.text().then(async t => {
     const j = JSON.parse(t); if (!j || j.app !== 'My Sick Hearth' || !j.datos) throw new Error('formato');
+    window.__importando = true;   // lo que está sonando ya no escribe: antes pisaba lo recién importado
+    try { parent.__importando = true; } catch (e) {}
     for (const [k, v] of Object.entries(j.datos)) if (/^(musica\.|msh\.|gestos-pistas)/.test(k) && typeof v === 'string') localStorage.setItem(k, v);
-    toast('Ajustes importados. Reiniciando…'); setTimeout(() => { try { top.location.reload(); } catch (e) { location.reload(); } }, 1000);
-  }).catch(() => toast('Ese archivo no es de ajustes de My Sick Hearth')); };
+    if (j.extra) try { await parent.__memEntra(j.extra); } catch (e) { console.warn('extra', e); }
+    toast('Todo importado. Reiniciando…'); setTimeout(() => { try { top.location.reload(); } catch (e) { location.reload(); } }, 1000);
+  }).catch(() => { window.__importando = false; try { parent.__importando = false; } catch (e) {} toast('Ese archivo no es una copia de My Sick Hearth'); }); };
   i.click();
 }
 $('optAj').addEventListener('click', () => PS.open('ajustes', 'Ajustes', renderAjustes));
@@ -4534,7 +4598,14 @@ function infoCompact() {
   for (const day of Object.keys(INF.p)) if (day < lim) delete INF.p[day];
 }
 let infoCompacted = false;
-function infoSave() { if (!infoCompacted) { infoCompacted = true; try { infoCompact(); } catch (e) {} } try { localStorage.setItem(INF_KEY, JSON.stringify(INF)); } catch (e) {} }
+/* Lo último que leí o escribí de cada clave: si lo guardado ya no es eso, lo cambió otra ventana de la app y se juntan las dos cuentas. */
+const visto = { [ST_KEY]: localStorage.getItem(ST_KEY), [INF_KEY]: localStorage.getItem(INF_KEY) };
+function sincro(k, obj) {
+  const hay = localStorage.getItem(k);
+  if (hay && hay !== visto[k]) try { const o = JSON.parse(hay), b = visto[k] ? JSON.parse(visto[k]) : {}, r = COMUN.fusion(obj, b, o); for (const x of Object.keys(obj)) if (r[x] !== undefined) obj[x] = r[x]; } catch (e) {}
+  const v = JSON.stringify(obj); if (guarda(k, v)) visto[k] = v;
+}
+function infoSave() { if (!infoCompacted) { infoCompacted = true; try { infoCompact(); } catch (e) {} } sincro(INF_KEY, INF); }
 let stCur = null, stLastT = 0, stDirty = false;
 function stBegin() { const it = queue[qi], k = keyOf(it); stCur = (!k || k === 'demo') ? null : { k, acc: 0, counted: false, tok: loadTok }; stLastT = audio.currentTime || 0; }
 function stTick() {
@@ -4548,7 +4619,9 @@ function stTick() {
   }
   stDirty = true;
 }
-function stSave(force) { if (!stDirty && !force) return; stDirty = false; try { localStorage.setItem(ST_KEY, JSON.stringify(ST)); } catch (e) {} infoSave(); }
+function stSave(force) { if (!stDirty && !force) return; stDirty = false; if (window.__importando) return; sincro(ST_KEY, ST); infoSave(); }
+/* inicio avisa que unas canciones cambiaron de ruta (moviste o renombraste la carpeta) */
+window.__mover = pares => { stSave(true); COMUN.mover(pares, ST, INF, window.AudioEngine && AudioEngine.rasgos); stSave(true); if (window.AudioEngine) guarda('musica.rasgos', JSON.stringify(AudioEngine.rasgos)); };
 audio.addEventListener('loadstart', stBegin);
 audio.addEventListener('timeupdate', stTick);
 audio.addEventListener('pause', () => stSave());
@@ -4813,6 +4886,12 @@ addEventListener('load', paintEqName); paintEqName();
       queue.forEach(it => { const m = it.meta; if (mine(m) && (!m.cv || m.cvArt)) { m.cv = d.cv; m.cvArt = false; } });
       const m = (queue[qi] || {}).meta; if (mine(m) && (curCov === 'gen' || curCov === 'art')) { curCov = 'alb'; setCoverBlob(d.cv); }
       return;
+    }
+    if (d.type === 'msh-ed' && d.meta) {   // editaste los datos de una canción que está en la cola
+      queue.forEach(it => { if (it.meta && it.meta.p === d.meta.p) Object.assign(it.meta, d.meta); });
+      const m = (queue[qi] || {}).meta;
+      if (m && m.p === d.meta.p) { $('title').textContent = m.t; $('artist').textContent = m.a || 'Artista desconocido'; if (m.cv && m.ed === 2) { curCov = 'ed'; setCoverBlob(m.cv); } now(); }
+      if (PS.kind === 'cola') renderQueue(); return;
     }
     if (d.type === 'msh-file') { const w = waits.get(d.rid); if (w) { waits.delete(d.rid); if (d.file) w.res({ file: d.file, side: d.side || null }); else { const e = new Error('no está'); e.motivo = d.err || ''; w.rej(e); } } return; }
     if (d.type === 'msh-dl' && d.msg) { if (d.k < 1) toast(d.msg, 4000); return; }   // progreso de una descarga de Google Drive que estás esperando

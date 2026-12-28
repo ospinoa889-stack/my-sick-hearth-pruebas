@@ -24,5 +24,8 @@ no cambian nada de la app real. La caché de cada app también es independiente.
   node tests/smoke.js      # abre la app en Chromium y falla si hay errores de JavaScript
   ```
 
+- `src/letras.js`, `src/comun.js`, `src/animar.js`, `src/inicio.js`, `src/inicio.css`: partes sueltas que `build.py` copia
+  entre sus marcas (`START`/`END`). `letras` y `comun` van en el inicio y en el reproductor; las otras, solo en el inicio.
+- `GUIA-GOOGLE-DRIVE.md` y `GUIA-YOUTUBE.md`: cómo conectar cada servicio.
 - `tests/`: pruebas automáticas (Playwright) y audios de prueba.
 - `.claude/`: los subagentes de fable-mode para Claude Code (no afectan a la app).

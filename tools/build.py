@@ -7,6 +7,7 @@ ese bloque es imposible, así que se edita src/reproductor.html y se corre:
     python3 tools/build.py
 
 El script:
+  0. copia src/letras.js, src/comun.js, src/animar.js, src/inicio.js y src/inicio.css entre sus marcas;
   1. codifica src/reproductor.html (UTF-8) en base64 y lo pone en index.html;
   2. comprueba que al decodificarlo sale exactamente el mismo texto;
   3. cambia el nombre de la caché del service worker (sw.js) para que la app
@@ -16,6 +17,18 @@ import base64, hashlib, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 idx_p, rep_p, sw_p = ROOT / 'index.html', ROOT / 'src' / 'reproductor.html', ROOT / 'sw.js'
+
+# partes sueltas: cada una se copia entre sus marcas (START/END) en los archivos que la usan
+PARTES = [('LETRAS:MODULO', 'letras.js', (idx_p, rep_p)), ('COMUN:MODULO', 'comun.js', (idx_p, rep_p)),
+          ('INICIO:MODULO', 'animar.js+inicio.js', (idx_p,)), ('INICIO:ESTILOS', 'inicio.css', (idx_p,))]
+for marca, archivo, destinos in PARTES:
+    cuerpo = ''.join((ROOT / 'src' / a).read_text(encoding='utf-8').rstrip('\n') + '\n' for a in archivo.split('+'))
+    for d in destinos:
+        s = d.read_text(encoding='utf-8')
+        m = re.compile(r'(/\* === ' + marca + r' START[^\n]*\n).*?(/\* === ' + marca + r' END === \*/)', re.S)
+        if len(m.findall(s)) != 1:
+            sys.exit(f'ERROR: {d.name} no tiene exactamente un bloque {marca}')
+        d.write_text(m.sub(lambda x: x.group(1) + cuerpo + x.group(2), s), encoding='utf-8')
 
 rep = rep_p.read_bytes()
 rep.decode('utf-8')  # falla si el archivo no es UTF-8 válido

@@ -85,12 +85,12 @@ const leer = () => ({ lists: ALB.filter(a => a.smart).map(a => ({ k: a.k, n: a.n
   await page.waitForTimeout(900);
   await page.click('#tl [data-orda="lis"]'); await page.waitForTimeout(900);
   const v = await page.evaluate(() => {
-    const m = [...document.querySelectorAll('#tl .lm')];
+    const m = [...document.querySelectorAll('#tl .lm')].filter(x => ALB[x.dataset.lst] && ALB[x.dataset.lst].smart);   // sin «Nueva playlist» ni las tuyas (mejoras.test.js)
     return { n: m.length, nombres: m.map(x => x.querySelector('b').textContent), q: m.map(x => x.querySelectorAll('.lc.q i').length), h: Math.min(...m.map(x => x.getBoundingClientRect().height)), w: Math.min(...m.map(x => x.getBoundingClientRect().width)),
       delays: m.slice(0, 4).map(x => getComputedStyle(x).animationDelay), anim: getComputedStyle(m[0]).animationName, ease: getComputedStyle(m[0]).animationTimingFunction.slice(0, 12), seg: [...document.querySelectorAll('#tl .seg.ord button')].map(x => x.textContent + (x.classList.contains('on') ? '*' : '')),
       sub: getComputedStyle(m[0].querySelector('span:not(.lc)')).color, pers: localStorage.getItem('msh.v2.ordenA'), vieja: localStorage.getItem('msh.ordenA') };
   });
-  ok('Selector con 4 vistas, Listas activa: ' + v.seg.join('|'), v.seg.length === 4 && v.seg[3] === 'Listas*');
+  ok('Selector con 5 vistas, Listas activa: ' + v.seg.join('|'), v.seg.length === 5 && v.seg[3] === 'Listas*');
   ok(`Un mosaico por lista (${v.n} = ${total})`, v.n === total);
   ok('Mosaicos 2×2 con 4 portadas cuando hay: ' + v.q.join(','), v.q.some(x => x === 4));
   ok('Cada mosaico mide ≥44 px (alto mín ' + Math.round(v.h) + ', ancho mín ' + Math.round(v.w) + ')', v.h >= 44 && v.w >= 44);

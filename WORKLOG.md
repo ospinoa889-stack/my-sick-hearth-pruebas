@@ -159,3 +159,21 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
 - Pruebas: 18 suites. Nueva `viaje.test.js` (27). En `audio.test.js` se pone audífono «ninguno» antes del bloque del ecualizador,
   porque ahora los Klean vienen puestos y ese bloque mide solo el ecualizador.
 - Sin verificar: fluidez en el celular real, gesto «atrás» de Android con la app instalada, Drive con cuenta real.
+
+## Ronda 9 (28 dic 2026): Google sin insistir, playlists, memoria, géneros y animaciones
+- **Google** (c5dc08f): la ventana de la cuenta solo se abre con un toque tuyo; si no hay sesión, suena lo que esté guardado.
+- **Playlists** (`src/inicio.js`): crear, renombrar, ordenar arrastrando, borrar, añadir desde ⋮. Mismo formato `reparto`, con campos nuevos:
+  `ui` (creada en la app, puede estar vacía), `u` (añadida a mano, no la saca de otra lista), `xs` (quitada de esa lista).
+- **Editar datos**: kv `edits` + portada `e|ruta`. El archivo no se toca; guarda en `o` lo original para poder volver.
+- **Géneros y años**: se leen de ID3/FLAC/Ogg/M4A; `gyLlena` completa de a poco las canciones que ya estaban. Repetidas: kv `ocultas`.
+- **Memoria**: `musica.v2.cola` (cola, canción y segundo). `migrar()` pasa favoritas, listas, escuchas, letras, volumen y ediciones cuando la
+  carpeta cambia de nombre (por tamaño+fecha o tamaño+nombre, solo si la pareja es única); lo que falta queda en kv `faltan`.
+  La copia lleva `extra`. Dos apps abiertas suman por diferencia (`COMUN.fusion`).
+- **Volumen con pantalla apagada**: `E.lu0` usa lo ya medido (`pk` nuevo en `musica.rasgos`); lo nunca medido se analiza una vez a oscuras.
+- **Animaciones** (`src/animar.js`): burbujas con física y luz del color de su portada, onda al tocar una canción, ceniza al quitar, portada que
+  vuela a la playlist, luz viva en la cabecera (WebGL 72x54), chispa del corazón, números que ruedan. «Ligero» quita los lienzos; «reducir
+  movimiento» lo quita todo.
+- Fuera las canciones de muestra. Fotos a WebP: index.html de 3,9 a 2,2 MB. Módulo de letras único.
+- `#home` pasó a `overflow:clip`: con `hidden`, un foco podía correr la pantalla entera hacia arriba.
+- Pruebas: 21 suites. Nuevas `google` (18), `mejoras` (32), `memoria` (9, con carpeta real del navegador).
+- No se hizo: reproducción sin pausa (gapless) ni escuchar Drive mientras baja. Sin verificar: celular real, Google real.
