@@ -1168,10 +1168,11 @@ let seguir = (() => { try { return localStorage.getItem('musica.v2.seguir') !== 
    siguientes en vez de quedarse en silencio. Solo avisa la primera vez. */
 async function playNextOk(first) {
   let i = first;
-  for (let n = 0; n < Math.min(queue.length, 40); n++) {
+  for (let n = 0; n < queue.length; n++) {   // toda la cola: sin wifi pueden faltar muchas seguidas
     if (await playIndex(i, true, n > 0) !== false) return true;
     i = pickNext(); if (i === first) break;
   }
+  if (window.__pideGuardadas) window.__pideGuardadas();   // nada de la cola se pudo abrir: inicio manda lo que sí está en el celular
   return false;
 }
 async function playIndex(i, autoplay = true, quiet = false) {
@@ -4827,6 +4828,7 @@ addEventListener('load', paintEqName); paintEqName();
       if (d.next) queue.splice(qi + 1, 0, ...items); else queue.push(...items);
       if (orig) orig.push(...items);
       nextIdx = null; prepSoon(); paintQueueCount(); if (PS.kind === 'cola') renderQueue();
+      if (d.tocar && audio.paused) { toast('Sin conexión con Drive: sigue lo que tienes guardado', 3500); playIndex(queue.indexOf(items[0])).then(() => fadeVolume(baseVol, 300)); }
       return;
     }
     if (d.type !== 'msh-play' || !Array.isArray(d.files) || !d.files.length) return;
@@ -4836,6 +4838,12 @@ addEventListener('load', paintEqName); paintEqName();
     const start = Math.min(d.index || 0, queue.length - 1);
     if (shuffle) { qi = start; shuffleOn(); playIndex(0); } else playIndex(start);   // con aleatorio: la que tocaste primero y el resto barajado
   });
+  let pidioG = 0;
+  window.__pideGuardadas = () => { if (performance.now() - pidioG < 8000) return; pidioG = performance.now(); tell({ type: 'msh-guardadas', ps: queue.map(x => x.meta && x.meta.p).filter(Boolean) }); };
+  /* las próximas de la cola: inicio las va guardando si vienen de Drive y hay Wi-Fi */
+  let colaT = 0;
+  const cola = () => { clearTimeout(colaT); colaT = setTimeout(() => { const j = pickNext(), l = []; for (let k = 0; k < Math.min(queue.length - 1, 10); k++) { const it = queue[(j + k) % queue.length]; if (it !== queue[qi] && it.meta && it.meta.p) l.push(it.meta.p); } if (l.length) tell({ type: 'msh-cola', ps: l }); }, 4000); };
+  audio.addEventListener('playing', cola); window.__colaSync = cola;
   // ya sonando, deja abierta la siguiente para que el salto sea inmediato
   let preT = 0;
   audio.addEventListener('playing', () => { clearTimeout(preT); preT = setTimeout(() => { const it = queue[(qi + 1) % queue.length]; if (it && !it.file && it.need && !it.pre) { it.pre = 1; it.need(true).then(x => { it.file = it.file || x.file; it.side = it.side || x.side; }).catch(() => { it.pre = 0; }); } }, 6000); });
