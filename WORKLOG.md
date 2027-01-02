@@ -183,3 +183,12 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
 - `tools/publicar_real.py`: genera `index.html` y `sw.js` de la app real. Versión anterior de la real: commit 5a24f2e.
 - Arreglado: al llegar una versión nueva la app fallaba (`nowPlaying is not defined`) y no se recargaba sola.
 - `tests/resumen.test.js`: en enero, 30 días puede sumar más que «este año».
+
+## Ronda 11 (2 ene 2027): más fluido y el toque del corazón
+- Tocar el corazón abría por detrás la primera tarjeta (invisible, pero recibía el toque). Arreglado.
+- Carrusel: la transición de la tarjeta se revisaba en cada cuadro y las fotos de muestra iban como texto enorme en el estilo. Cálculo de
+  estilo en 4 golpes: 311 → 169 ms (hilo principal, sin frenar CPU); cuadros de más de 3 ms: 10 → 0.
+- Abrir Tu música con 200 discos, CPU ×4: peor traba 213 → 77 ms. Las carátulas se preparan en ratos libres y no se rehacen todas.
+- Con una hoja abierta el inicio queda quieto. El acercamiento lento de las fotos queda solo en cinematográfico.
+- Reproductor: la barra escribe ~10 veces por segundo (antes una por cuadro); partículas y onda a 60 en pantallas de 120 Hz, salvo cinematográfico.
+- Sin verificar: el Redmi real (aquí no hay GPU ni pantalla de 120 Hz).

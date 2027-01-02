@@ -1486,9 +1486,12 @@ let idleT;
 function wakeBar() { $('prog').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!audio.paused && !seeking) $('prog').classList.add('idle'); }, 4500); }
 function renderProgress(p) { $('fill').style.width = (p * 100) + '%'; $('knob').style.left = (p * 100) + '%'; }
 let tickRaf = 0;
+let tickT = 0, tickTx = '';
 function tick() {
   tickRaf = 0;
-  if (!seeking && audio.duration) { renderProgress(audio.currentTime / audio.duration); $('cur').textContent = fmt(audio.currentTime); }
+  /* la barra avanza menos de un píxel por segundo en una canción normal: 10 veces por segundo sobran (antes, 120, y cada una rehacía la página) */
+  const ya = performance.now();
+  if (!seeking && audio.duration && (ya - tickT > 95 || audio.paused)) { tickT = ya; renderProgress(audio.currentTime / audio.duration); const tx = fmt(audio.currentTime); if (tx !== tickTx || $('cur').textContent !== tx) $('cur').textContent = tickTx = tx; }
   if (!audio.paused || seeking) tickRaf = requestAnimationFrame(tick);   // en pausa no hay nada que repintar
 }
 const startTick = () => { if (!tickRaf) tickRaf = requestAnimationFrame(tick); };
@@ -2770,6 +2773,8 @@ window.__perf = () => { const g = PERF.gaps.slice().sort((a, b) => a - b); retur
 window.__perfReset = () => { PERF.n = 0; PERF.js = 0; PERF.jsMax = 0; PERF.gaps = []; PERF.last = 0; PERF.t0 = performance.now(); };
 let vizErrN = 0;
 function vizFrame(t) {   // envoltorio: mide el tiempo de JS por frame y el intervalo entre frames (consola: __perf())
+  /* pantalla de 120 Hz: las partículas van a 60 y el resto del tiempo queda libre para el dedo y las transiciones (en cinematográfico, a todo) */
+  if (liteLvl && PERF.last && t - PERF.last > 0 && t - PERF.last < 10) { requestAnimationFrame(vizFrame); return; }
   const t0 = performance.now();
   /* si un cuadro falla, el dibujo sigue en el siguiente: antes un solo error dejaba las partículas congeladas para siempre */
   try { vizFrameInner(t); }
@@ -4143,6 +4148,7 @@ void main(){
     const idle = prog.classList.contains('idle');
     if (idle) { if (!idleSince) idleSince = now; if (now - idleSince > 1400) return; } else idleSince = 0;
     if (!W) { size(); if (!W) return; }
+    if (liteLvl && last && now > last && now - last < 10 && !barEl.classList.contains('dragging')) { raf = requestAnimationFrame(frame); return; }   // a 60, salvo con el dedo encima
     const t0 = performance.now(), dt = Math.min(64, last ? now - last : 16.7); last = now;
     const red = MOV.reduced(), playing = !audio.paused && !audio.ended, drag = barEl.classList.contains('dragging');
     // amplitud: crece al sonar (800 ms, 60 ms de retardo) y se aplana al pausar (550 ms)
