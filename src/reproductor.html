@@ -2278,10 +2278,13 @@ const AudioEngine = window.AudioEngine = (() => {
   const HP = {
     ninguno:       { name: 'Ninguno',                 f: [[105, .71, 0], [66, 1, 0], [172, 1, 0], [687, 1, 0], [1446, 1, 0], [3125, 1, 0], [5060, 1, 0], [6312, 1, 0], [8875, 1, 0], [10000, .71, 0]] },
     'klean-plata': { name: 'Klean · filtro plateado', f: [[105, 0.71, -2.4], [66, 1.13, 1.6], [172, 0.89, -2.1], [687, 1.39, 1.5], [1446, 1.83, -0.6], [3125, 2.15, 1.4], [5060, 3, -0.8], [6312, 2.96, 1.6], [8875, 1.13, 1.5], [10000, 0.71, -3.6]] },
-    'klean-negra': { name: 'Klean · filtro negro',    f: [[105, 0.71, -0.8], [72, 1.4, 0.8], [166, 1.19, -1.5], [669, 1, 2], [2098, 1.46, -2.2], [3408, 2.76, 2.2], [5273, 3, -2.5], [6421, 3, 2.3], [9341, 2.23, 0.8], [10000, 0.71, -3.2]] }
+    'klean-negra': { name: 'Klean · filtro negro',    f: [[105, 0.71, -0.8], [72, 1.4, 0.8], [166, 1.19, -1.5], [669, 1, 2], [2098, 1.46, -2.2], [3408, 2.76, 2.2], [5273, 3, -2.5], [6421, 3, 2.3], [9341, 2.23, 0.8], [10000, 0.71, -3.2]] },
+    /* Lleva la curva de los Klean a la de los Kiwi Ears Astral: las dos medidas por Jaytiss con el mismo equipo (AutoEq, MIT), igualadas de 20 Hz a 8 kHz
+       (se aparta 0,07 dB en promedio, 1,6 dB en el peor punto, junto a 8 kHz). Arriba de 8 kHz quedan los agudos propios de los Klean. La medición no dice qué filtro tenían puesto. */
+    'klean-astral': { name: 'Klean → Astral', f: [[105, 0.71, 0], [59, 0.89, 0.5], [168, 0.95, -1.4], [520, 0.83, 1.3], [1002, 2.87, 0.5], [1835, 1.71, -1.4], [4641, 2.99, -1.7], [5120, 0.5, -0.8], [5476, 3, -1.6], [10000, 0.71, 0]] }
   };
   E.hpList = Object.entries(HP).map(([id, h]) => ({ id, name: h.name }));
-  /* clave nueva (musica.v2.audifono): la app real sigue leyendo 'musica.audifono' con sus perfiles viejos y no se toca.
+  /* clave nueva (musica.v2.audifono): 'musica.audifono' es de la versión vieja, con perfiles hechos a ojo, y no se toca.
      Sin elección guardada: los Klean con el filtro plateado (pedido del 22 dic 2026) */
   E.hp = (() => { try { const v = localStorage.getItem('musica.v2.audifono'); return HP[v] ? v : 'klean-plata'; } catch (e) { return 'klean-plata'; } })();
   E.bajos = (() => { try { const v = parseFloat(localStorage.getItem('musica.v2.bajos')); return isFinite(v) ? Math.max(0, Math.min(6, v)) : 0; } catch (e) { return 0; } })();
@@ -4310,7 +4313,7 @@ function renderEq() {
     '</div>' +
     '<div class="eqs"><div class="row"><label>Bajos</label><input type="range" min="0" max="6" step="0.5" value="' + E.bajos + '" id="bajR" aria-label="Bajos"><em>' + dbTxt(E.bajos) + '</em></div></div>' +
     (E.hp !== 'ninguno' ? '<button class="abbtn' + (E.hpAB ? ' off' : '') + '" id="hpAB"><b>' + (E.hpAB ? 'B · sin corrección' : 'A · con corrección') + '</b><span>Toca para comparar con la misma canción. Los dos lados suenan con la misma base de volumen.</span></button>' +
-      '<div class="ps-note">Corrección medida: el promedio de 4 mediciones publicadas de los Klean (AutoEq) con ese filtro. Les quita lo que sobra y los deja parejos y naturales. Si cambias el filtro, cambia también aquí. «Bajos» suma golpe encima, sin saturar.</div>' : '<div class="ps-note">«Bajos» suma golpe sin saturar. Con los Klean puestos, elige su filtro arriba.</div>') +
+      '<div class="ps-note">' + (E.hp === 'klean-astral' ? 'Imita el tono de los Kiwi Ears Astral: agudos más suaves y medios un poco más llenos. Copia el tono, no el espacio que da ese audífono. «Bajos» suma golpe encima, sin saturar.</div>' : 'Corrección medida: el promedio de 4 mediciones publicadas de los Klean (AutoEq) con ese filtro. Les quita lo que sobra y los deja parejos y naturales. Si cambias el filtro, cambia también aquí. «Bajos» suma golpe encima, sin saturar.</div>') : '<div class="ps-note">«Bajos» suma golpe sin saturar. Con los Klean puestos, elige su filtro arriba.</div>') +
     '<button class="tgl' + (E.harshOn ? ' on' : '') + '" id="harshT"><b>Domar agudos ásperos</b><span>' + harshTxt + '</span><i></i></button>' +
     '<button class="tgl oido" id="oidoGo"><b>Ajustar a tu oído</b><span>Unas comparaciones A/B con la canción sonando. Sale un ecualizador hecho para tus oídos y tus audífonos.</span></button>' +
     '<div class="eqh">Ecualizador</div><div class="eqg">' +

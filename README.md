@@ -29,3 +29,8 @@ no cambian nada de la app real. La caché de cada app también es independiente.
 - `GUIA-GOOGLE-DRIVE.md` y `GUIA-YOUTUBE.md`: cómo conectar cada servicio.
 - `tests/`: pruebas automáticas (Playwright) y audios de prueba.
 - `.claude/`: los subagentes de fable-mode para Claude Code (no afectan a la app).
+
+## Pasar a la app real
+
+Desde el 2 ene 2027 la app real sale de aquí: `python3 tools/build.py && python3 tools/publicar_real.py ../my-sick-hearth`.
+Las dos apps comparten ajustes y música guardada (mismo dominio, mismas claves).

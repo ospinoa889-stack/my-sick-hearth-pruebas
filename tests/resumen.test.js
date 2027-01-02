@@ -131,7 +131,7 @@ const prevYear = (new Date().getFullYear() - 1) + '-06-15';
     const exp = await pg.evaluate(s => durTxt(s), esperado[per]);
     eq(heroes[per], exp, per + ': el tiempo total coincide con la suma de ST.d del periodo (' + exp + ')');
   }
-  ok(esperado['7d'] < esperado['30d'] && esperado['30d'] <= esperado['ano'] && esperado['ano'] < esperado['todo'], 'las cifras crecen de forma coherente: 7d < 30d <= año < siempre');
+  ok(esperado['7d'] < esperado['30d'] && esperado['30d'] < esperado['todo'] && esperado['ano'] < esperado['todo'] && (new Date().getMonth() === 0 || esperado['30d'] <= esperado['ano']), 'las cifras crecen de forma coherente: 7d < 30d < siempre, año < siempre y (salvo en enero, cuando los 30 días incluyen diciembre) 30d <= año');
   ok(heroes['7d'] !== heroes['30d'] && heroes['ano'] !== heroes['todo'] && heroes['30d'] !== heroes['todo'], 'las cifras mostradas cambian entre 7d/30d y entre año/siempre');
   // barras: 7 días en 7d; en "siempre" los últimos días con escucha
   await periodo(pg, '7d'); eq(await pg.evaluate(() => document.querySelectorAll('.rs-bars > div').length), 7, '7d: 7 barras');

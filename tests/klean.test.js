@@ -91,6 +91,21 @@ const AE = {"plata":[{"src":"Regan Cipher","f":[["LSC",105,0.7,-2.0],["PK",193,0
     return { t: d.textContent, sr: ac && ac.state === 'running' && AudioEngine.enhanced ? qKHz(ac.sampleRate) : '' } });
   ok(/FLAC 24 bit \/ 192 kHz/.test(sn.t) && (sn.sr ? sn.t.includes('Salida a ' + sn.sr) && sn.t.includes('de 192 kHz a ' + sn.sr) : /Directo al sistema/.test(sn.t)), `dice el archivo, la salida real y si se convierte (${sn.sr || 'directo'})`);
 
+  console.log('Klean → Astral:');
+  // diferencia Astral - Klean (mediciones de Jaytiss en AutoEq, niveladas entre 300 Hz y 3 kHz) en puntos sueltos
+  const AST = { 30: .1, 60: .3, 100: -.4, 200: -.8, 500: 1, 1000: .6, 2000: -1.6, 3000: -1.1, 4000: -2, 5000: -3.4, 6000: -2.8 };
+  const antes = await page.evaluate(() => AudioEngine.bajos);
+  await page.evaluate(() => { const r = document.getElementById('bajR'); r.value = 0; r.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.click('[data-hp="klean-astral"]'); await page.waitForTimeout(900);
+  const as = await page.evaluate(hz => { const E = AudioEngine, fr = new Float32Array(hz), t = hz.map(() => 0), m = new Float32Array(hz.length), q = new Float32Array(hz.length);
+    for (const b of E.nodes.hpf) { b.getFrequencyResponse(fr, m, q); for (let i = 0; i < hz.length; i++) t[i] += 20 * Math.log10(m[i]); }
+    return { t, nota: document.getElementById('psB').textContent, on: !!document.querySelector('[data-hp="klean-astral"].on') }; }, Object.keys(AST).map(Number));
+  const peor = Math.max(...Object.values(AST).map((v, i) => Math.abs(v - as.t[i])));
+  ok(peor < .4, `lo que suena lleva los Klean a la curva de los Astral (peor punto ${peor.toFixed(2)} dB entre 30 Hz y 6 kHz)`);
+  ok(as.on && /Kiwi Ears Astral/.test(as.nota) && !/promedio de 4/.test(as.nota), 'el panel lo marca y explica qué hace');
+  await page.screenshot({ path: path.join(OUT, 'klean-astral.png') });
+  await page.click('[data-hp="klean-negra"]'); await page.evaluate(v => { const r = document.getElementById('bajR'); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); }, antes); await page.waitForTimeout(200);
+
   console.log('Al recargar:');
   await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(400);
   const r = await page.evaluate(() => ({ hp: AudioEngine.hp, b: AudioEngine.bajos, viejo: localStorage.getItem('musica.audifono') }));

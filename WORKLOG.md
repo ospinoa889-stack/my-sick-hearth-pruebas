@@ -177,3 +177,9 @@ Emil Kowalski, Rauno Freiberg) con las reglas que se aplicaron.
 - `#home` pasó a `overflow:clip`: con `hidden`, un foco podía correr la pantalla entera hacia arriba.
 - Pruebas: 21 suites. Nuevas `google` (18), `mejoras` (32), `memoria` (9, con carpeta real del navegador).
 - No se hizo: reproducción sin pausa (gapless) ni escuchar Drive mientras baja. Sin verificar: celular real, Google real.
+
+## Ronda 10 (2 ene 2027): pasa a la app real
+- Perfil de audífono «Klean → Astral» (mediciones de Jaytiss en AutoEq), con prueba en `tests/klean.test.js`.
+- `tools/publicar_real.py`: genera `index.html` y `sw.js` de la app real. Versión anterior de la real: commit 5a24f2e.
+- Arreglado: al llegar una versión nueva la app fallaba (`nowPlaying is not defined`) y no se recargaba sola.
+- `tests/resumen.test.js`: en enero, 30 días puede sumar más que «este año».
